@@ -81,6 +81,25 @@ public class CafeSpawnerTests
 		}
 	}
 
+	[Theory]
+	[InlineData(12)]
+	[InlineData(30)]
+	public void Short_days_are_sorted_non_negative_pinned_and_inside_the_open_window(double len)
+	{
+		for (int seed = 0; seed < 100; seed++)
+			foreach (int day in new[] { 1, 5, 12 })
+			{
+				var s = Build(seed, day, len: len);
+				double first = System.Math.Min(CustomerSpawner.FirstArrivalSeconds, len * CustomerSpawner.FirstArrivalMaxFraction);
+				Assert.Equal(first, s[0].TimeSeconds, 6);
+				for (int i = 0; i < s.Count; i++)
+				{
+					Assert.InRange(s[i].TimeSeconds, first - 1e-9, len * 0.9 + 1e-9);
+					if (i > 0) Assert.True(s[i].TimeSeconds >= s[i - 1].TimeSeconds - 1e-9, $"len {len} seed {seed} day {day} order at {i}");
+				}
+			}
+	}
+
 	[Fact]
 	public void Sorted()
 	{

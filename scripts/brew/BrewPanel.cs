@@ -60,7 +60,7 @@ public partial class BrewPanel : Control
 		_panel.AddChild(cols);
 
 		// Left: the item being made (16 px art drawn at 2x, whole pixels) with a running quality bar under it.
-		var left = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+		var left = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, CustomMinimumSize = new Vector2(52, 0) };
 		left.AddThemeConstantOverride("separation", 3);
 		cols.AddChild(left);
 		_icon = new TextureRect
@@ -69,10 +69,12 @@ public partial class BrewPanel : Control
 			ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
 			StretchMode = TextureRect.StretchModeEnum.Scale,
 			TextureFilter = TextureFilterEnum.Nearest,
+			SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
 		};
 		left.AddChild(_icon);
-		_quality = new ProgressBar { ShowPercentage = false, MinValue = 0, MaxValue = 1, Step = 0.01, CustomMinimumSize = new Vector2(32, 6), TooltipText = "Quality so far" };
+		_quality = new ProgressBar { ShowPercentage = false, MinValue = 0, MaxValue = 1, Step = 0.01, CustomMinimumSize = new Vector2(48, 6), TooltipText = "Quality so far" };
 		left.AddChild(_quality);
+		left.AddChild(new Label { Text = "Quality", ThemeTypeVariation = CafeTheme.SecondaryLabel, HorizontalAlignment = HorizontalAlignment.Center });
 
 		// Right: step name + "Step 1/2", the bar (with its instruction above and Perfect/Good/Miss below), the keys.
 		var box = new VBoxContainer();

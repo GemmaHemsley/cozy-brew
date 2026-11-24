@@ -240,7 +240,7 @@ public class LoopSmoke : ISmokeSuite
 			t.That(screen.WalkedOutCount > walkedBefore && screen.TicketCount == 0 && !screen.Dialogue.Visible, "mid-brew walkout: counted, ticket removed, dialogue hidden");
 			StepAnimations(screen);
 			t.That(screen.VisitCount == 0, "mid-brew walkout: customers left and their slots were released");
-			gs.TickClock(0.1);
+			gs.TickClock(20); // WP-G: arrivals are no longer all bunched at t<=0 on a 12 s day, so let the rest of the schedule come due
 			screen.Tick(0.1);
 			StepAnimations(screen);
 			t.That(screen.VisitCount > 0, "mid-brew walkout: a queued customer can take a freed slot");

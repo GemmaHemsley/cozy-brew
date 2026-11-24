@@ -38,16 +38,16 @@ public partial class ScreenshotTool : Node
 			var bgc = new ColorRect { Color = Palette.Cream, Size = new Vector2(320, 180) };
 			AddChild(bgc);
 			int y = 2;
-			foreach (string w in new[] { "Regular", "Medium", "SemiBold", "Bold" })
+			foreach (string w in new[] { "Regular", "Bold" })
 			{
 				var f = GD.Load<Font>($"res://art/fonts/Pixelify_Sans/static/PixelifySans-{w}.ttf");
-				foreach (int sz in new[] { 12, 13 })
+				foreach (int sz in new[] { 12, 14, 16, 24 })
 				{
-					var l = new Label { Text = $"{w}{sz} Grind beans Z or click ZzQ 0189 Espresso", Position = new Vector2(2, y) };
+					var l = new Label { Text = $"{w}{sz} Day 5 prep 0123456789 Muffin", Position = new Vector2(2, y) };
 					l.AddThemeFontOverride("font", f); l.AddThemeFontSizeOverride("font_size", sz);
 					l.AddThemeColorOverride("font_color", Palette.Espresso);
 					AddChild(l);
-					y += 19;
+					y += sz + 7;
 				}
 			}
 			await Frames(8);

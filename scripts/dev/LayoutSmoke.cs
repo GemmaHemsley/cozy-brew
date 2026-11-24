@@ -133,6 +133,18 @@ public class LayoutSmoke : ISmokeSuite
 		var min = panel.GetCombinedMinimumSize();
 		GD.Print($"  info {name}: panel minimum size {min}");
 		t.That(min.X <= ScreenW && min.Y + extraBottom <= ScreenH, $"{name}: panel fits 320x180 (min {min}, reserved bottom {extraBottom})");
+		if (name.StartsWith("Prep"))
+		{
+			// Real slack: at least 2 px free on every side of the panel inside the space the Center container gets,
+			// and the stack inside the panel plus the panel's own content margins must not exceed the panel (no touching edges).
+			var center = screen.GetNode<Control>("Center");
+			float areaH = ScreenH + center.OffsetBottom - center.OffsetTop;
+			t.That(ScreenW - min.X >= 4 && areaH - min.Y >= 4, $"{name}: >= 2 px free on each side (free {ScreenW - min.X} x {areaH - min.Y})");
+			var stackMin = screen.GetNode<Control>("Center/Panel/Stack").GetCombinedMinimumSize();
+			var box = panel.GetThemeStylebox("panel");
+			float marginsV = box.GetContentMargin(Side.Top) + box.GetContentMargin(Side.Bottom), marginsH = box.GetContentMargin(Side.Left) + box.GetContentMargin(Side.Right);
+			t.That(stackMin.Y + marginsV <= min.Y + 0.5f && stackMin.X + marginsH <= min.X + 0.5f && box.GetContentMargin(Side.Bottom) >= 4, $"{name}: content ({stackMin}) sits inside the panel with its {box.GetContentMargin(Side.Bottom)} px margins");
+		}
 		t.That(AllControls(screen).All(c => !c.HasThemeFontSizeOverride("font_size")), $"{name}: no per-control font size overrides");
 		screen.Free();
 	}

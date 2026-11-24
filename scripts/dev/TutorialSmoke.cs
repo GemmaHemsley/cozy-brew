@@ -64,6 +64,7 @@ public class TutorialSmoke : ISmokeSuite
 		prep._UnhandledInput(Press("cancel"));
 		t.That(prep.Hint.Dismissed && !prep.Hint.Visible, "prep: X hides the hint");
 		t.That(vp.GuiGetFocusOwner() is Button { Text: "Open shop" }, "prep: still focused after dismissing the hint");
+		t.That(!prep.TryDismissHint(Press("cancel")), "prep: X is NOT consumed once the hint is dismissed");
 		prep.Free();
 
 		gs.NewGame();

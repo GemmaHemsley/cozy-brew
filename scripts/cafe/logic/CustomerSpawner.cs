@@ -49,8 +49,9 @@ public sealed class CustomerSpawner
 		}
 		times.Sort();
 		// WP-G playtest: the first customer must not keep the player waiting. Pin the earliest arrival.
-		if (times.Count > 0) times[0] = Math.Min(FirstArrivalSeconds, dayLengthSeconds * FirstArrivalMaxFraction);
-		SpaceOut(times, dayLengthSeconds * LastArrivalFraction);
+		double first = Math.Min(FirstArrivalSeconds, dayLengthSeconds * FirstArrivalMaxFraction);
+		if (times.Count > 0) times[0] = first;
+		SpaceOut(times, first, dayLengthSeconds * LastArrivalFraction);
 
 		var stock = available.Where(i => i.Kind == ItemKind.Pastry).ToDictionary(i => i.Id, i => plan.GetStock(i.Id));
 		var drinks = available.Where(i => i.Kind == ItemKind.Drink).ToList();
@@ -70,17 +71,25 @@ public sealed class CustomerSpawner
 		return result;
 	}
 
-	/// <summary>Forward pass enforces the minimum gap; if that pushes past the limit, a backward pass pulls them back.</summary>
-	private static void SpaceOut(List<double> times, double limit)
+	/// <summary>
+	/// Forward pass enforces the minimum gap; if that pushes past the limit, a backward pass pulls them back.
+	/// On a very short day the gap shrinks so everyone still fits between the pinned first arrival and the limit
+	/// (otherwise the backward pass drove early arrivals negative, i.e. before the café opened). Normal days are unchanged.
+	/// </summary>
+	private static void SpaceOut(List<double> times, double first, double limit)
 	{
+		if (times.Count == 0) return;
+		double gap = MinGapSeconds;
+		if (times.Count > 1) gap = Math.Min(gap, Math.Max(0, (limit - first) / (times.Count - 1)));
 		for (int i = 1; i < times.Count; i++)
-			times[i] = Math.Max(times[i], times[i - 1] + MinGapSeconds);
-		if (times.Count > 0 && times[^1] > limit)
+			times[i] = Math.Max(times[i], times[i - 1] + gap);
+		if (times[^1] > limit)
 		{
 			times[^1] = limit;
 			for (int i = times.Count - 2; i >= 0; i--)
-				times[i] = Math.Min(times[i], times[i + 1] - MinGapSeconds);
+				times[i] = Math.Min(times[i], times[i + 1] - gap);
 		}
+		times[0] = Math.Max(times[0], 0);
 	}
 
 	private static Mood PickMood(Random rng)

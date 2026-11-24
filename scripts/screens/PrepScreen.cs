@@ -11,9 +11,9 @@ using Godot;
 public partial class PrepScreen : Control
 {
 	public const double GrindBarQuality = 0.75;  // quality fed to ConfigFor for the grind bar itself (Shot speed 0.7)
-	public const double ResultSeconds = 0.9;
+	public const double ResultSeconds = 0.9;     // how long the grind result stays on screen
 	internal const int LabelWidth = 72;           // width of the row captions ("Grind beans", "Pastry case", "Special")
-	internal const int HintHeight = 37, HintMargin = 2; // bottom hint strip: two 12 px text lines (35 px) + 1 px margins     // how long the grind result stays on screen
+	internal const int HintHeight = 37, HintMargin = 2; // bottom hint strip: two 12 px text lines (35 px) + 1 px margins
 
 	private GameState _gs;
 	private DayPlan _plan;
@@ -51,8 +51,8 @@ public partial class PrepScreen : Control
 		_specials = _gs.UnlockedItems.ToList();
 
 		ScreenKit.InitRoot(this, Palette.Latte);
-		var stack = ScreenKit.CenteredPanel(this, 2);
-		ScreenKit.TightenPanel(GetNode<PanelContainer>("Center/Panel"), 6, 3);
+		var stack = ScreenKit.CenteredPanel(this, 1);
+		ScreenKit.TightenPanel(GetNode<PanelContainer>("Center/Panel"), 6, 4);
 		ScreenKit.AddLabel(stack, $"Day {_gs.Day} prep", CafeTheme.HeadingLabel, "Heading");
 
 		// Grind
@@ -68,7 +68,7 @@ public partial class PrepScreen : Control
 		_caseLeft = new Label { ThemeTypeVariation = CafeTheme.SecondaryLabel };
 		caseHead.AddChild(_caseLeft);
 		var grid = new GridContainer { Columns = 2, Name = "Pastries" };
-		grid.AddThemeConstantOverride("h_separation", 10);
+		grid.AddThemeConstantOverride("h_separation", 6);
 		grid.AddThemeConstantOverride("v_separation", 2);
 		stack.AddChild(grid);
 		foreach (var pastry in _gs.UnlockedItems.Where(i => i.Kind == ItemKind.Pastry))
@@ -113,13 +113,20 @@ public partial class PrepScreen : Control
 			}
 			return; // 'confirm' is handled by the TimingBar itself
 		}
-		if (_hint != null && @event.IsActionPressed("cancel") && !@event.IsEcho())
+		if (TryDismissHint(@event))
 		{
-			_hint.Dismiss(); // X / Esc hides the first-day hint
 			GetViewport().SetInputAsHandled();
 			return;
 		}
 		ScreenKit.HandleConfirm(this, @event);
+	}
+
+	/// <summary>X / Esc hides the first-day hint, but only while it is actually showing (a dismissed hint must not eat the key).</summary>
+	public bool TryDismissHint(InputEvent @event)
+	{
+		if (_hint is not { Showing: true } || !@event.IsActionPressed("cancel") || @event.IsEcho()) return false;
+		_hint.Dismiss();
+		return true;
 	}
 
 	public override void _ExitTree() => _overlayToken++; // a pending result timer becomes a no-op

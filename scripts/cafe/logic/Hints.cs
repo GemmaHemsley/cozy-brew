@@ -6,7 +6,7 @@ public enum OpenHintStep { None, WaitingForCustomer, ClickCustomer, StartBrewing
 /// <summary>
 /// Onboarding text (WP-G). Pure state-to-text functions, no Godot, so they are unit tested; the views (HintBar, TitleScreen)
 /// only display what is returned here. There is no save system, so "first day" is simply Day == 1.
-/// Every hint is one line (about 48 characters at 12 px) except Prep, which gets two.
+/// Every hint is one line (at most 40 characters at 12 px) except Prep, which gets two.
 /// </summary>
 public static class Hints
 {
