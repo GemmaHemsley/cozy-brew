@@ -1,35 +1,34 @@
-# WP-G review
+# WP-G review (round 2, after commit 553f02c)
 
-Verdict: **APPROVE** (0 Blocker, 3 Should fix, 5 Nit)
+Verdict: **APPROVE** (0 Blocker, 0 Should fix, 2 Nit)
 
-Checked: `dotnet build` 0 warnings / 0 errors; `dotnet test` 113 passed; headless smoke `SMOKE OK (243 checks)`; `git status` clean; new `.uid` files committed (Hints, HintBar, ScreenshotTool, TutorialSmoke, HintsTests). Read all changed code, the logic diffs, theme, screens, views and docs. Looked at `d_prep_x4.png`, `c_brew_x4.png`, `c_dialogue_x4.png`: text is legible, HUD / hint strip / ticket / dialogue do not overlap, brew panel is on screen.
+Verification: `dotnet build` 0 warnings / 0 errors; `dotnet test` 115 passed; headless smoke `SMOKE OK (248 checks)`; `git status` clean afterwards. Re-read the changed files and the diff 50a2a6c..553f02c. Looked at `e_prep_x4.png`, `e_prep5_x4.png`, `e_brew_x4.png`.
 
-What I verified without findings:
-- Font size: `CafeTheme.BodySize/TitleSize` (CafeTheme.cs:25-26) are the only size definitions; no other `FontSize`/`font_size` use in non-dev scripts or scenes. `theme/cafe_theme.tres` just points at the script. Bold only for TitleLabel (CafeTheme.cs:63). Font import settings not touched by the diff.
-- Hints.cs is Godot-free and pure; Day-1-only logic and priority order tested (HintsTests.cs). HintBar never takes focus (`FocusMode.None`), covers only its own rect, dismiss by click or X.
-- Title help: `ShowHelp` refuses when `_starting`, Back gets focus, X closes (TitleScreen.cs:66-83).
-- TimingBarMath day overload is optional and backward compatible (`Begin(..., int day = NoEasingDay)`); day 3+ equals the old config (tested). Max zone half-width at grind 1.0 on day 1 is 0.15, well under `ZeroAccuracyDistance` 0.35, so the span never goes non-positive. Perfect still means "inside the drawn zone".
-- Spawner: deterministic per seed (fresh `Random`), first pinned to 6 s (capped at 10% of the day), min gap, 90% cutoff, no same regular twice in a row; tests cover first arrival for 200 seeds x 4 days.
-- Economy tests were not widened (15..50 band kept; new test adds a 30..55 ceiling pin and records mean accuracy per day). The easing barely moves the sim, as the report says.
-- BrewPanel root-size fix (`SetAnchorsAndOffsetsPreset`, BrewPanel.cs:51) is correct.
-- No Godot 3 API, no new autoload signal subscriptions; no leftover expectations of name labels / "ORDER #" / tagline in docs or tests (`Customer.ShowName` remains but is only dead code, see Nit).
+## Round 1 findings: resolved or not
+| Finding | Status | Evidence |
+|---|---|---|
+| S1 negative arrival times on short days | Resolved | CustomerSpawner.cs:74-93: gap = `min(6, (limit-first)/(n-1))` (>= 0), first arrival passed in, `times[0] = max(times[0], 0)`. Backward pass bottoms out at exactly `first`. New theory for 12 s and 30 s, 100 seeds x 3 days, asserts sorted, pinned first, within [first, 90%] (CafeSpawnerTests.cs:84-101). |
+| S2 Prep zero slack | Resolved | Panel 298x137; screenshots show clear space under the Open shop button on day 1 and day 5 (cake row fits). LayoutSmoke.cs:136-147 asserts >= 2 px free on every side inside the Center area and that the stack plus real content margins (>= 4 px bottom) fit the panel, for Prep day 1 and day 5. |
+| S3 Prep swallows X after dismiss | Resolved | `PrepScreen.TryDismissHint` (PrepScreen.cs:123-128) fires only while `_hint.Showing`; TutorialSmoke.cs:67 asserts a dismissed hint does not consume X. |
+| N1 stale comment | Resolved | PrepScreen.cs:14-16. |
+| N2 `Customer.ShowName` dead | Withdrawn | Builder is right: `CafeScreen.BeginLeave` still calls `ShowName(false)` and CONTRACTS lists it. |
+| N4 Hints 48 vs 40 chars | Resolved | Hints.cs:9. |
+| N5 unlabeled quality bar | Resolved | "Quality" caption; `e_brew_x4.png` shows icon, bar and caption centred in a 52 px column, no overlap with the title or bar, panel fully on screen. |
+| N3 ScreenshotTool scope | Accepted | Documented in README. |
+
+## Specific checks requested
+- Normal 360 s day is unchanged: first = 6, limit = 324, so `(limit-first)/(n-1) >= 318/19 = 16.7 > 6` for every n up to 20; gap stays 6 and the `times[0] = max(.., 0)` line is a no-op. The existing 360 s tests (gap >= 6, <= 90%, determinism, first = 6 for 200 seeds x 4 days) still pass, and economy numbers are identical.
+- Determinism, sortedness, first pinned, end by 90%: no new randomness; the forward pass keeps order, the backward pass clamps to `limit`; covered by the new theory.
+- LoopSmoke change (LoopSmoke.cs:243): `TickClock(20)` on a 12 s day makes the remaining schedule due, so "a queued customer can take a freed slot" is still exercised. See Nit 1.
+- Prep size 298x137 and LayoutSmoke assertions for day 1 and day 5 are real (measured minimum sizes, not constants).
+- Fonts: the digit-5-like-S and "ffi" ligature quirk is a font property; leaving it is reasonable.
 
 ## Blocker
 None.
 
 ## Should fix
-
-1. `scripts/cafe/logic/CustomerSpawner.cs:90-98` (`SpaceOut`), no test. For a very short day the backward pass can drive early arrival times negative. Example: `DayLengthSeconds = 12`, 8 customers, `MinGapSeconds = 6`: limit is 10.8, so times become 10.8, 4.8, -1.2, -7.2 ... Negative times mean "arrives before the café is open" (all spawn on the first frame) and also breaks the pinned 6 s / 10% first arrival (times[0] is overwritten again by the spacing). This pre-dates WP-G (the 8 s gap had the same problem), but WP-G rewrote the schedule and added a "short day" cap for the first customer, so the case is now half-handled. Failure scenario: a smoke or test day of about 12 s produces a negative first arrival; harmless today only because the smoke suite does not assert on it. Fix: clamp times to >= 0 and/or shrink the gap to fit (`min(MinGap, limit / count)`), and add a test with `Day = 12` asserting all times are in [0, 0.9 * day] and sorted.
-2. `scripts/screens/PrepScreen.cs:16-17`. Day-1 Prep: panel and hint strip are tight against each other and the panel's bottom edge (screenshot `d_prep_x4.png`: the Open shop button touches or overlaps the panel's lower border and the panel spans nearly the full 316 px width). It fits in the measured LayoutSmoke numbers, but there is zero slack: any wider pastry label (a longer item name, or a locale change) pushes it off screen. Add a layout margin or a LayoutSmoke assertion with the real day-5 state against `Center.OffsetBottom` so a future item cannot silently overflow.
-3. `scripts/ui/HintBar.cs:61-67` / `scripts/screens/PrepScreen.cs:116-121`. Hint dismissal via X is the only affordance and is not mentioned anywhere on screen except the tiny "x"; the Prep branch also swallows `cancel` (`SetInputAsHandled`) once `_hint != null` even after the hint was already dismissed. Harmless now, but if Prep later gains a use for X (e.g. Back), a dismissed hint will still eat it. Check `_hint.Showing` instead of `_hint != null`.
+None.
 
 ## Nit
-
-1. `scripts/screens/PrepScreen.cs:16-17`: a stale `// how long the grind result stays on screen` comment was glued to the end of the `HintHeight` line, and `ResultSeconds` lost its comment. Fix the comment placement.
-2. `scripts/cafe/view/Customer.cs` (`ShowName`) is now unused; dead code (the report acknowledges this).
-3. `scripts/brew/BrewPanel.cs` (`LabelFor` wrapper): kept only for a contract extra; fine, but it now forwards to `BrewRecipes.NameFor`. Consider deprecating it in docs.
-4. `scripts/cafe/logic/Hints.cs:6-8`: the class comment says hints are about 48 characters, but tests cap at 40 (HintsTests.cs). Make them agree.
-5. `scripts/dev/ScreenshotTool.cs` and `scenes/dev/Screenshot.tscn`: a dev tool beyond the package scope; acceptable and documented in the README, but note it is extra surface to maintain. The brew screenshot also shows an unlabeled empty quality bar under the cup (BrewPanel.cs ~line 70), which a new player may not understand (tooltip only).
-
-## Docs consistency
-GAME_RULES, CONTRACTS and README match the code (spawner windows 0.02-0.20 / 0.28-0.52 / 0.60-0.88, 6 s gap, 65% / +0.05 easing, 0.8 s feedback, 0.9 s pause, 243 checks, 113 tests). No doc expects the removed name labels, "ORDER #" or the tagline.
+1. `scripts/dev/LoopSmoke.cs:243`: a 20 s jump also makes the 12 s day "time up" and makes every queued arrival due at once, so the check no longer isolates "a freed slot lets the next customer in". Optional: also assert the visit count never exceeds the slot cap.
+2. Digits 5 and 9 read like S and 8 in Pixelify Sans at every size (builder documented it); consider a later fix for the Close screen coin counts. Not a WP-G blocker.
