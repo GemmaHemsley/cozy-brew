@@ -53,8 +53,12 @@ public class BakeryOrderRunTests
 
 	[Fact] public void Batch_occupies_one_oven_slot()
 	{
+		var b = new BatchBake(ItemId.Cookie, Difficulty.Default, new Random(1));
+		Assert.Equal(BatchBake.BatchSize, b.Count);
+		Assert.True(b.SubmitMix(StepResult.Of(StepId.Mix, 90)));
 		var o = new Oven(Difficulty.Default);
-		Assert.True(o.Insert(0, ItemId.Cookie, 90));
-		Assert.Null(o.Slots[1]); Assert.Null(o.Slots[2]);
+		Assert.True(o.Insert(0, b.Pastry, b.MixQuality.Value));   // the whole batch goes in as one slot
+		Assert.NotNull(o.Slots[0]); Assert.Null(o.Slots[1]); Assert.Null(o.Slots[2]);
+		Assert.Equal(90, o.Slots[0].Quality);
 	}
 }

@@ -115,4 +115,40 @@ public class BakeryMixTests
 		var m = Ready(d: new Difficulty(1, Array.Empty<StationUpgrade>(), true));
 		Assert.True(m.Band.Width > MixModel.StirBandMax - MixModel.StirBandMin);
 	}
+
+	// Value only moves in whole circles (0.06 x roundness), so step one circle at a time and check the
+	// state flips exactly when Value first reaches the threshold.
+	private static void AssertFlipsAt(Difficulty d, double threshold, BowlState before, BowlState after)
+	{
+		var m = Ready(ItemId.Croissant, d);
+		for (int i = 0; i < 100; i++)
+		{
+			double prev = m.Value; var prevState = m.Bowl;
+			Circles(m, 1);
+			if (m.Value >= threshold && prev < threshold)
+			{
+				Assert.Equal(before, prevState);
+				Assert.Equal(after, m.Bowl);
+				return;
+			}
+		}
+		Assert.Fail("threshold never crossed");
+	}
+
+	[Fact] public void Bowl_state_boundaries_0_20_0_55_0_78_0_90()
+	{
+		var d = Difficulty.Default;
+		AssertFlipsAt(d, 0.20, BowlState.Dry, BowlState.Streaky);
+		AssertFlipsAt(d, 0.55, BowlState.Streaky, BowlState.Smooth);
+		AssertFlipsAt(d, 0.78, BowlState.Smooth, BowlState.Smooth);   // above the band max it stays Smooth
+		AssertFlipsAt(d, 0.90, BowlState.Smooth, BowlState.Tough);
+	}
+
+	[Fact] public void Tough_starts_at_band_max_under_Relaxed()
+	{
+		var d = new Difficulty(1, Array.Empty<StationUpgrade>(), true);
+		double start = Math.Max(MixModel.ToughFrom, Ready(ItemId.Croissant, d).Band.Max);
+		Assert.True(start < 1);
+		AssertFlipsAt(d, start, BowlState.Smooth, BowlState.Tough);
+	}
 }

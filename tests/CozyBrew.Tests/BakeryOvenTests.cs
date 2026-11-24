@@ -139,4 +139,43 @@ public class BakeryOvenTests
 		Assert.True(o.GoldenBand.Max <= Oven.BurntFrom && o.GoldenBand.Min >= Oven.UnderFrom);
 		Assert.Equal(10, o.ScoreAt(0.95));
 	}
+
+	[Fact] public void Tick_handles_infinity_nan_and_huge_dt()
+	{
+		var o = NewOven(); o.Insert(0, ItemId.Croissant, 80);
+		o.Tick(double.NaN); Assert.Equal(0, o.Slots[0].Elapsed);
+		o.Tick(double.NegativeInfinity); Assert.Equal(0, o.Slots[0].Elapsed);
+		o.Tick(double.PositiveInfinity);
+		Assert.Equal(60, o.Slots[0].Elapsed); Assert.Equal(BakeStage.Burnt, o.Slots[0].Stage);
+		var p = NewOven(); p.Insert(0, ItemId.Cake, 80);
+		p.Tick(1e300); Assert.Equal(120, p.Slots[0].Elapsed);
+		var q = NewOven(); q.Insert(0, ItemId.Cake, 80);
+		q.SpeedMultiplier = double.PositiveInfinity; q.Tick(1); Assert.Equal(120, q.Slots[0].Elapsed);
+		q.Clear(); q.Insert(0, ItemId.Cake, 80);
+		q.SpeedMultiplier = double.NaN; q.Tick(1); Assert.Equal(0, q.Slots[0].Elapsed);
+	}
+
+	[Fact] public void Stage_follows_oven_light_band()
+	{
+		var lit = new Oven(new Difficulty(1, new[] { StationUpgrade.OvenLight }, false));
+		double min = lit.GoldenBand.Min;
+		Assert.True(min < Oven.GoldenFrom);
+		lit.Insert(0, ItemId.Croissant, 80);
+		lit.Tick((min - 0.001) * 60); Assert.Equal(BakeStage.Under, lit.Slots[0].Stage);
+		lit.Tick(0.002 * 60); Assert.Equal(BakeStage.Golden, lit.Slots[0].Stage);
+		Assert.Equal(100, lit.ScoreAt(lit.Slots[0].Fraction));
+	}
+
+	[Fact] public void Stage_follows_relaxed_light_band_and_Golden_never_scores_below_100_start()
+	{
+		var o = new Oven(new Difficulty(1, new[] { StationUpgrade.OvenLight }, true));
+		foreach (double f in new[] { 0.0, 0.2, 0.34, 0.35, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.92, 0.93, 1.0 })
+		{
+			var x = new Oven(new Difficulty(1, new[] { StationUpgrade.OvenLight }, true));
+			x.Insert(0, ItemId.Croissant, 80); x.Tick(f * 60);
+			if (x.ScoreAt(f) == 100) Assert.Equal(BakeStage.Golden, x.Slots[0].Stage);
+			if (x.Slots[0].Stage is BakeStage.Raw or BakeStage.Under) Assert.True(f < o.GoldenBand.Min);
+		}
+		Assert.True(o.GoldenBand.Min >= Oven.UnderFrom);   // clamp keeps the band inside the stages
+	}
 }

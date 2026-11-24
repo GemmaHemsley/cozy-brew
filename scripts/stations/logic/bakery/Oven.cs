@@ -7,8 +7,9 @@ public sealed record WaitingItem(ItemId Pastry, double MixQuality, int OrderId);
 
 public sealed class BakeSlot
 {
-	internal BakeSlot(int orderId, ItemId pastry, double quality)
+	internal BakeSlot(int orderId, ItemId pastry, double quality, double goldenFrom = Oven.GoldenFrom)
 	{
+		GoldenFrom = goldenFrom;
 		OrderId = orderId; Pastry = pastry; Quality = quality; Seconds = PastryRecipes.BakeSeconds(pastry);
 	}
 	public int OrderId { get; }
@@ -18,9 +19,15 @@ public sealed class BakeSlot
 	public double Quality { get; }
 	public double Elapsed { get; internal set; }
 	public double Fraction => Seconds <= 0 ? 0 : Math.Min(1, Elapsed / Seconds);
+	/// <summary>Fraction where Golden starts: the owning Oven's GoldenBand.Min (0.64 at default difficulty).</summary>
+	public double GoldenFrom { get; }
+	/// <summary>
+	/// Follows the Oven's scoring band so the shown stage matches the score: Raw below 0.35, Under from 0.35 to
+	/// GoldenBand.Min, Golden from GoldenBand.Min (so a slot that scores 100 is never Under/Raw), Burnt from 0.93.
+	/// </summary>
 	public BakeStage Stage =>
 		Fraction < Oven.UnderFrom ? BakeStage.Raw :
-		Fraction < Oven.GoldenFrom ? BakeStage.Under :
+		Fraction < GoldenFrom ? BakeStage.Under :
 		Fraction < Oven.BurntFrom ? BakeStage.Golden : BakeStage.Burnt;
 }
 
@@ -33,8 +40,6 @@ public sealed class Oven
 	public const double UnderRampStartScore = 20, BurntEdgeScore = 50, BurntScore = 10;
 	public const double AlmostDoneFrom = 0.60;
 	public const double PrepOvenSpeed = 4;
-	/// <summary>Tick is split into steps of at most this many game seconds so a huge dt cannot skip a stage.</summary>
-	public const double MaxTickStepSeconds = 1;
 
 	private readonly BakeSlot[] _slots = new BakeSlot[SlotCount];
 	private readonly List<WaitingItem> _waiting = new();
@@ -62,7 +67,7 @@ public sealed class Oven
 	public bool Insert(int slot, ItemId pastry, double mixQuality, int orderId = 0)
 	{
 		if (slot < 0 || slot >= SlotCount || _slots[slot] != null || !PastryRecipes.IsPastry(pastry)) return false;
-		_slots[slot] = new BakeSlot(orderId, pastry, Math.Clamp(mixQuality, 0, 100));
+		_slots[slot] = new BakeSlot(orderId, pastry, Math.Clamp(mixQuality, 0, 100), GoldenBand.Min);
 		return true;
 	}
 
@@ -107,14 +112,12 @@ public sealed class Oven
 	public void Tick(double dt)
 	{
 		if (!(dt > 0) || Paused) return;
-		double left = dt * SpeedMultiplier;
-		while (left > 0)
-		{
-			double step = Math.Min(left, MaxTickStepSeconds);
-			left -= step;
-			foreach (var s in _slots)
-				if (s != null) s.Elapsed = Math.Min(s.Seconds, s.Elapsed + step);
-		}
+		// Elapsed is clamped to Seconds and Stage/Score depend only on Fraction, so one add is enough
+		// (no stage can be skipped). Bad dt or speed values (NaN, infinity, 1e300) are handled safely.
+		double add = dt * SpeedMultiplier;
+		if (double.IsNaN(add) || add <= 0) return;
+		foreach (var s in _slots)
+			if (s != null) s.Elapsed = Math.Min(s.Seconds, s.Elapsed + add); // +infinity clamps to Seconds
 	}
 
 	public void Clear()
