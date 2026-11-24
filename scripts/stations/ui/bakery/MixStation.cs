@@ -74,7 +74,7 @@ public partial class MixStation : BakeryStationBase
 	{
 		_mix = mix ?? throw new ArgumentNullException(nameof(mix));
 		_finished = false; _drag = null; _hasLastStir = false;
-		_dragSprite.Visible = false;
+		StopBounce(); _dragSprite.Visible = false;
 		foreach (var a in _added) a.Free();
 		_added.Clear();
 		_shownAdded = -1; _shownValue = -1;
@@ -110,6 +110,7 @@ public partial class MixStation : BakeryStationBase
 				if (i >= 0)
 				{
 					_drag = Shelf[i];
+					StopBounce();
 					SetTexture(_dragSprite, IngredientKey(Shelf[i]));
 					_dragSprite.Visible = true;
 					AudioHooks.Instance?.PlaySfx(SfxId.Click);

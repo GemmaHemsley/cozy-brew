@@ -22,6 +22,7 @@ public partial class TopStation : BakeryStationBase
 
 	private readonly TextureRect[] _tools = new TextureRect[5];
 	private readonly TextureRect _hero, _held;
+	private readonly ColorRect _toolBar = new() { Color = Palette.Lamplight, Size = new Vector2(12, 1), MouseFilter = MouseFilterEnum.Ignore, Visible = false };
 	private readonly TraceView _trace = new();
 	private readonly TopOverlay _overlay = new();
 	private readonly MeterView _meter = new();
@@ -63,6 +64,7 @@ public partial class TopStation : BakeryStationBase
 		for (int i = 0; i < _tools.Length; i++)
 			_tools[i] = AddSprite(ToolKeys[i], Part(ToolParts[i]).Position);
 		_hero = AddSprite(StationArtKeys.PartTopHeroMuffinPlain, Part("hero_pastry").Position);
+		AddChild(_toolBar);
 		AddChild(_overlay);
 		AddChild(_trace); // the player's line draws over the guide dots
 		for (int i = 0; i < _plates.Length; i++)
@@ -210,7 +212,13 @@ public partial class TopStation : BakeryStationBase
 		{
 			var home = Part(ToolParts[i]).Position;
 			_tools[i].Position = (i == _tool ? home + new Vector2(0, -2) : home).Floor(); // the picked tool lifts a little
-			_tools[i].Modulate = i == _tool ? Colors.White : (_tool >= 0 ? new Color(1, 1, 1, 0.6f) : Colors.White);
+			_tools[i].Modulate = i == _tool ? Colors.White : (_tool >= 0 ? new Color(Palette.Milk, 0.6f) : Colors.White);
+		}
+		_toolBar.Visible = _tool >= 0 && !_finished; // Lamplight bar under the selected tool
+		if (_tool >= 0)
+		{
+			var tr = Part(ToolParts[_tool]);
+			_toolBar.Position = new Vector2(Mathf.Floor(tr.Position.X + (tr.Size.X - _toolBar.Size.X) / 2), tr.End.Y + 1);
 		}
 		bool holding = _tool >= 0 && !_finished;
 		_held.Visible = holding;

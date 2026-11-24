@@ -54,7 +54,7 @@ public partial class TopOverlay : Control
 		QueueRedraw();
 	}
 	public void SetCoverage(double c) { if (c != _coverage) { _coverage = c; QueueRedraw(); } }
-	public void SetHint(Rect2? toolRect) { _hint = toolRect; QueueRedraw(); }
+	public void SetHint(Rect2? toolRect) { if (_hint == toolRect) return; _hint = toolRect; QueueRedraw(); }
 
 	/// <summary>Wobbles the hint arrow by whole pixels (called from the screen's Tick).</summary>
 	public void Animate(double seconds)

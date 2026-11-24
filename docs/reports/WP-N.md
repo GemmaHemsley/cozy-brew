@@ -42,3 +42,14 @@ Playable Mix, Oven and Top screens (`IStationScreen`) that drive the WP-K models
 
 ## Ideas for later
 - Pull feedback toast ("Golden!", "Burnt") above the slot; oven light glow when `AnyAlmostDone`; wobble on the whisk; flour-puff particles on each ingredient; arrow-key stir and Z-to-drag for keyboard play; recipe card on Mix; pass the bake stage into `TopStation.Setup` so burnt pastries look burnt; hero art for croissant, cookie and cake.
+
+## Review fixes
+
+Fixed after `docs/reports/WP-N-review.md`:
+
+1. **Bounce tween** (should-fix 1): `BakeryStationBase` keeps the bounce tween in a field; `BounceHome` kills any previous one, and new `StopBounce()` is called when a Mix or Oven drag starts, in both `Setup` methods, and the field is cleared in `_ExitTree`. Smoke: a refused Mix drop starts a bounce (`BounceRunning`), grabbing another ingredient kills it.
+2. **OvenStation.Finished** (should-fix 2): the event is kept (inherited, contract compatible) but `OvenStation` **never raises it**. **Note for WP-O: bake results come only from `oven.Pulled` / `BakeSlot.OrderId`; do not subscribe to `OvenStation.Finished`.** Smoke asserts it stays silent; the order-run smoke now expects Finished = Mix, Top, with Bake taken from `Pulled`.
+3. Nits: `TopOverlay.SetHint` only redraws when the hint changes; Top shelf shows a Lamplight bar under the selected tool; alpha modulates use `Palette.Milk`; test hooks renamed `DoneButtonVisible()`, `DoneButtonPosition()`, `ShellInstruction()`.
+4. **Keyboard backup**: in `BakeryStationBase.Tick` the arrow keys / WASD (`station_left/right/up/down`) move the pointer at 90 px/s (mouse movement takes it back), `station_hold` (Space) presses, `confirm` = Done. Works for Mix and Top (and Oven drags). Not covered by smoke (the smoke uses ScriptedInput); needs a windowed playtest. Z-as-hold is not added (Space is the hold key).
+
+Verified: `dotnet build` 0 warnings / 0 errors; `dotnet test` 277 passed; headless smoke `SMOKE OK (423 checks)`, no leak messages.

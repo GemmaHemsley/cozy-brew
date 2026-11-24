@@ -18,8 +18,10 @@ public abstract partial class BakeryStationBase : Control, IStationScreen
 
 	private readonly List<Tween> _tweens = new();
 	private bool _prevDown, _doneHooked;
-	private Vector2 _pointer;
+	private Vector2 _pointer, _lastMouse;
 	private bool _down;
+	private Tween _bounce;
+	private const float KeyPointerSpeed = 90f; // px per second for the arrow-key virtual pointer
 
 	protected StationShell Shell { get; private set; }
 	protected abstract string LayoutScreen { get; }
@@ -33,9 +35,10 @@ public abstract partial class BakeryStationBase : Control, IStationScreen
 	public Vector2 Pointer => _pointer;
 	public bool PointerDown => _down;
 	// Test and HUD-layout hooks (read only)
-	public bool DoneButton_Visible() => DoneButton.Visible;
-	public Vector2 DoneButton_Position() => DoneButton.Position;
-	public string Shell_Instruction() => Shell?.Instructions.Sentence;
+	public bool DoneButtonVisible() => DoneButton.Visible;
+	public Vector2 DoneButtonPosition() => DoneButton.Position;
+	public string ShellInstruction() => Shell?.Instructions.Sentence;
+	public bool BounceRunning => _bounce != null && _bounce.IsValid() && _bounce.IsRunning();
 
 	protected BakeryStationBase()
 	{
@@ -108,10 +111,19 @@ public abstract partial class BakeryStationBase : Control, IStationScreen
 	/// <summary>Slides a sprite to a spot and hides it (a refused drag bouncing home). Without a tree it just hides.</summary>
 	protected void BounceHome(TextureRect sprite, Vector2 home)
 	{
+		StopBounce();
 		var tween = NewTween();
 		if (tween == null) { sprite.Visible = false; return; }
+		_bounce = tween;
 		tween.TweenProperty(sprite, "position", home.Floor(), 0.18).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
 		tween.TweenCallback(Callable.From(() => { if (IsInstanceValid(sprite)) sprite.Visible = false; }));
+	}
+
+	/// <summary>Cancels a running bounce so its callback cannot hide or move the sprite once a new drag has started.</summary>
+	protected void StopBounce()
+	{
+		if (_bounce != null && _bounce.IsValid()) _bounce.Kill();
+		_bounce = null;
 	}
 
 	// --- HUD ------------------------------------------------------------------------------------------------------------
@@ -157,7 +169,13 @@ public abstract partial class BakeryStationBase : Control, IStationScreen
 		{
 			if (!ScriptedInput)
 			{
-				_pointer = GetLocalMousePosition();
+				// Mouse movement wins; otherwise the arrow keys (station_left/right/up/down) nudge a virtual pointer,
+				// and station_hold (Space, or the mouse button) is "down". Confirm (Z) is Done.
+				var mouse = GetLocalMousePosition();
+				if (mouse != _lastMouse) { _lastMouse = mouse; _pointer = mouse; }
+				var key = Input.GetVector("station_left", "station_right", "station_up", "station_down");
+				if (key != Vector2.Zero)
+					_pointer = (_pointer + key * KeyPointerSpeed * (float)dt).Clamp(Vector2.Zero, new Vector2(319, 179)).Floor();
 				_down = Input.IsActionPressed("station_hold");
 			}
 			pressed = _down && !_prevDown;
@@ -186,6 +204,7 @@ public abstract partial class BakeryStationBase : Control, IStationScreen
 		_doneHooked = false;
 		foreach (var t in _tweens) t?.Kill();
 		_tweens.Clear();
+		_bounce = null;
 	}
 
 	public override void _UnhandledInput(InputEvent @event)

@@ -6,8 +6,8 @@ using Godot;
 /// Bakery step 2: the day's shared <see cref="Oven"/>. Mixed batters wait at the left (drag or click one into a free slot), each slot
 /// shows its pastry (swapped by stage) and a ring timer, and clicking a slot pulls it out onto the cooling rack.
 /// The screen never creates or ticks the Oven (the host does, so it keeps baking while this tab is hidden); <c>Tick</c> only
-/// refreshes the pictures. Pulls are reported by <c>oven.Pulled</c> (BakeSlot.OrderId says whose order); this screen also raises
-/// <c>Finished</c> with a single Bake score per pull as a convenience.
+/// refreshes the pictures. Pulls are reported ONLY by <c>oven.Pulled</c> (BakeSlot.OrderId says whose order). The inherited
+/// <c>Finished</c> event is kept for contract compatibility but this screen never raises it (it would carry no order id).
 /// </summary>
 public partial class OvenStation : BakeryStationBase
 {
@@ -80,7 +80,7 @@ public partial class OvenStation : BakeryStationBase
 		_oven = oven ?? throw new ArgumentNullException(nameof(oven));
 		_oven.Pulled += OnPulled;
 		_rack.Clear();
-		_dragIndex = -1; _dragSprite.Visible = false;
+		_dragIndex = -1; StopBounce(); _dragSprite.Visible = false;
 		Refresh();
 	}
 
@@ -107,7 +107,8 @@ public partial class OvenStation : BakeryStationBase
 		_rack.Add((slot.Pastry, StateName(slot.Stage)));
 		while (_rack.Count > RackSpots) _rack.RemoveAt(0);
 		Refresh();
-		RaiseFinished(result);
+		// Deliberately no RaiseFinished: a pull may belong to any order (or a prep batch), so bake results come only from
+		// oven.Pulled / BakeSlot.OrderId.
 	}
 
 	private static string StateName(BakeStage s) => s switch
@@ -139,6 +140,7 @@ public partial class OvenStation : BakeryStationBase
 		{
 			if (!WaitingRect(i).Grow(2).HasPoint(Pointer)) continue;
 			_dragIndex = i; _dragFrom = Pointer; _dragMoved = false;
+			StopBounce();
 			SetTexture(_dragSprite, PastryKey(_oven.Waiting[i].Pastry, "raw"));
 			_dragSprite.Visible = true;
 			AudioHooks.Instance?.PlaySfx(SfxId.Click);
@@ -194,7 +196,7 @@ public partial class OvenStation : BakeryStationBase
 				SetTexture(_slotSprites[s], _slotKeys[s]);
 				_slotSprites[s].Position = SitIn(SlotRect(s), _slotSprites[s].Size);
 			}
-			_timers[s].Modulate = slot != null ? Colors.White : new Color(1, 1, 1, 0.45f);
+			_timers[s].Modulate = slot != null ? Colors.White : new Color(Palette.Milk, 0.45f);
 			_timers[s].Set(slot?.Fraction ?? 0, gFrom, gTo, Oven.BurntFrom);
 		}
 		for (int i = 0; i < WaitingShown; i++)

@@ -131,6 +131,20 @@ public class BakeryStationSmoke : ISmokeSuite
 		t.That(mix.Added.Count == 0 && !rig.Mix.IsActive, "an inactive Mix screen does not react to pointer input");
 		rig.Shell.SelectTab(StationShell.Tab.Mix);
 		t.That(rig.Mix.IsActive, "Mix is active after SelectTab(Mix)");
+		// Dropping a refused ingredient starts a bounce; grabbing another one must cancel that bounce tween.
+		var offBowl = new Vector2(150, 20);
+		rig.Mix.SetDown(false); rig.Mix.SetPointer(Mid(rig.Mix.ShelfRect(Ingredient.Flour))); Frame(rig.Mix);
+		rig.Mix.SetDown(true); Frame(rig.Mix);
+		rig.Mix.SetPointer(offBowl); Frame(rig.Mix);
+		rig.Mix.SetDown(false); Frame(rig.Mix);
+		t.That(rig.Mix.BounceRunning, "a refused drop starts the bounce tween");
+		rig.Mix.SetPointer(Mid(rig.Mix.ShelfRect(Ingredient.Egg))); Frame(rig.Mix);
+		rig.Mix.SetDown(true); Frame(rig.Mix);
+		t.That(rig.Mix.IsDragging && !rig.Mix.BounceRunning, "starting a new drag kills the running bounce tween");
+		rig.Mix.SetDown(false); Frame(rig.Mix);
+		rig.Mix.SetPointer(offBowl); Frame(rig.Mix);
+		rig.Mix.Setup(new MixModel(Difficulty.Default, ItemId.Muffin)); // reset after the experiment
+		mix = rig.Mix.Model;
 		t.That(rig.Mix.BowlKey == StationArtKeys.PartMixBowlW104Empty, "empty bowl at the start");
 		t.That(rig.Mix.Meter.Visible == false, "stir meter hidden until every ingredient is in");
 
@@ -146,15 +160,15 @@ public class BakeryStationSmoke : ISmokeSuite
 		Drag(rig.Mix, Mid(rig.Mix.ShelfRect(Ingredient.Flour)), Mid(rig.Mix.BowlRect));
 		t.That(mix.Added.Count == 1, "a duplicate ingredient bounces home");
 		t.That(rig.Mix.BowlKey == ExpectedBowlKey(mix), "bowl sprite shows a started (dry) bowl once something is in");
-		t.That(rig.Mix.Shell_Instruction() == "Drag the lit ingredients in", "instruction while adding ingredients");
+		t.That(rig.Mix.ShellInstruction() == "Drag the lit ingredients in", "instruction while adding ingredients");
 
 		AddAll(rig.Mix, new[] { Ingredient.Egg, Ingredient.Butter, Ingredient.Sugar, Ingredient.Milk });
 		t.That(!mix.IsReady && rig.Mix.AddedSpriteCount == 5, "five of six muffin ingredients: not ready");
-		t.That(!rig.Mix.DoneButton_Visible(), "Done is hidden until ready");
+		t.That(!rig.Mix.DoneButtonVisible(), "Done is hidden until ready");
 		AddAll(rig.Mix, new[] { Ingredient.Berries });
 		t.That(mix.IsReady && rig.Mix.AddedSpriteCount == 6, "all six muffin ingredients in: ready");
-		t.That(rig.Mix.Meter.Visible && rig.Mix.DoneButton_Visible(), "meter and Done appear when ready");
-		t.That(rig.Mix.Shell_Instruction() == "Stir round the ring, then Done", "instruction while stirring");
+		t.That(rig.Mix.Meter.Visible && rig.Mix.DoneButtonVisible(), "meter and Done appear when ready");
+		t.That(rig.Mix.ShellInstruction() == "Stir round the ring, then Done", "instruction while stirring");
 		rig.Mix.Done();
 		t.That(mixed.Count == 0 && finished.Count == 0, "Done before any stirring does nothing");
 
@@ -242,8 +256,8 @@ public class BakeryStationSmoke : ISmokeSuite
 
 		rig.Shell.SelectTab(StationShell.Tab.Oven);
 		Click(os, Mid(os.SlotRect(1)));
-		t.That(oven.Slots[1] == null && pulled.Count == 1 && finished.Count == 1, "clicking a slot pulls it (Pulled and Finished both raised)");
-		t.That(finished[0].Count == 1 && finished[0][0].Step == "Bake" && Math.Abs(finished[0][0].Score - pulled[0].Score) < 1e-9, "Finished carries the Bake score");
+		t.That(oven.Slots[1] == null && pulled.Count == 1, "clicking a slot pulls it (Pulled raised)");
+		t.That(finished.Count == 0, "OvenStation never raises Finished (results come from oven.Pulled only)");
 		t.That(os.RackCount == 1 && os.RackShown(0) && os.RackKey(0).StartsWith("pastries__muffin_"), "the pulled muffin lands on the cooling rack");
 		Click(os, Mid(os.SlotRect(1)));
 		t.That(pulled.Count == 1, "clicking an empty slot is harmless");
@@ -344,7 +358,7 @@ public class BakeryStationSmoke : ISmokeSuite
 		var strip = StationShell.InstructionsRectFor(StationShell.Tab.Mix);
 		string[] mixSentences = { "Drag the lit ingredients in", "Stir round the ring, then Done", "Mixed! Off to the oven" };
 		t.That(mixSentences.All(s => s.Length <= 40), "every Mix sentence fits the compact 40-character strip");
-		var done = new Rect2(rig.Mix.DoneButton_Position(), new Vector2(52, 16));
+		var done = new Rect2(rig.Mix.DoneButtonPosition(), new Vector2(52, 16));
 		var meter = rig.Mix.Meter;
 		t.That(!done.Intersects(new Rect2(meter.Position, meter.Size)) && done.End.Y <= strip.Position.Y, "Mix Done button clears the stir meter and the instruction strip");
 		rig.Shell.SelectTab(StationShell.Tab.Oven);
@@ -355,7 +369,7 @@ public class BakeryStationSmoke : ISmokeSuite
 		t.That(rig.Shell.Steps.ActiveIndex == 2 && rig.Shell.Instructions.StepName == "Top" && rig.Shell.Instructions.Sentence.Contains("icing"), "Top names the tool to pick");
 		Click(rig.Top, Mid(rig.Top.ToolRect("icing")));
 		t.That(rig.Shell.Instructions.Sentence.Contains("trace"), "Top explains the drizzle once the icing is held");
-		var doneTop = new Rect2(rig.Top.DoneButton_Position(), new Vector2(52, 16));
+		var doneTop = new Rect2(rig.Top.DoneButtonPosition(), new Vector2(52, 16));
 		var shellRects = new[] { new Rect2(2, 2, 84, 32), new Rect2(234, 2, 84, 12) };
 		t.That(shellRects.All(r => !r.Intersects(doneTop)), "Top Done button clears the ticket and the step tracker");
 		// Hero and held-tool parts are not covered by the HUD strip.
@@ -432,7 +446,7 @@ public class BakeryStationSmoke : ISmokeSuite
 		double top = run.Topping.Finish().Score;
 		results.Add(StepResult.Of(StepId.Top, top));
 		t.That(perfect ? top >= 95 : top < 50, $"{label}: top score {top:F0}");
-		t.That(finishedSteps.SequenceEqual(new[] { "Mix", "Bake", "Top" }), $"{label}: Finished events arrived Mix, Bake, Top (got {string.Join(",", finishedSteps)})");
+		t.That(finishedSteps.SequenceEqual(new[] { "Mix", "Top" }), $"{label}: Finished events arrived Mix, Top; Bake comes from Pulled (got {string.Join(",", finishedSteps)})");
 
 		double score = OrderScore.Compute(run.Steps, results);
 		rig.Free();
