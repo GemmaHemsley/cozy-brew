@@ -139,3 +139,10 @@ Existing rules kept: case capacity 12 (`DayPlan.PastryCapacity`), stock per past
 - **Supersedes the MVP rule "pastries have accuracy 1.0"** (Money section, Orders): pastry accuracy is now the stock quality / 100 (P2). `CafeEconomySimulationTests` and the day-1 ceiling (49.4) still hold as upper bounds because accuracy <= 1; WP-O must update any test that assumes exactly 1.0.
 - **Quality of stock (proposal P1).** `DayPlan` stores counts only, and I do not change it. WP-O keeps a parallel `PastryStock` (in `scripts/stations/integration`) with a per-pastry running average batch quality 0..100. Stock added by the +/- buttons has quality `DefaultStockQuality` 75 ("store-bought"). A walk-in pastry order takes one from `DayPlan` and feeds `quality/100` as `accuracy` (the old rule fed 1.0, so a plain-stock pastry now tips 25% less on the accuracy half: flagged, P2).
 - **Specials (resolves conflict with the MVP rules, proposal P9).** A pastry special is ordered only while stock remains, exactly as before (the spawner is unchanged), but when ordered it is made to order (Mix, Bake, Top) and still decrements stock by one. Special variants ("warm cookie", "extra golden") do not exist yet; the special stays "any unlocked ItemId".
+
+### Stations: tuning numbers added by the logic packages (WP-J, WP-K)
+- Oven: `GoldenBand` is clamped to 0.35..0.93; `BakeSlot.Stage` follows it (Golden from `GoldenBand.Min`), so a pastry that scores 100 never shows as Under.
+- Mix: a Tough bowl (stir >= 0.90) never scores above `ToughMaxScore` 30. Bowl state Smooth covers 0.78..0.90 (the gap the table left). Whisk (matcha) has no such cap: past 0.9 it just uses the band falloff (inconsistency, tune after playtest).
+- Steam: foam green band half-width 0.1 cm; Bubbly is proportional (`BubblyFraction` = share of foam made below depth 0.05; foam score x (1 - 0.5 x fraction)), not latched.
+- Levelling tamper upgrade also widens the tamp pressure band (side effect of `Difficulty.Apply`), accepted.
+- Dust fills at `DustRatePerSecond` 0.25 per second of hover; `Oven.Tick` is one clamped add (no substeps).
