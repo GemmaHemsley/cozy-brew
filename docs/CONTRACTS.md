@@ -191,3 +191,11 @@ Source: `docs/reports/WP-*.md`. Contract signatures are intact; these are additi
 - Extras: `TimingBar.StopNow/Cancel/Running/Target/MarkerPosition`; `BrewPanel.StepCount/StepIndex/StepText/Bar/Active`, static `LabelFor`; test hooks `BrewPanel.RunPendingForTests()` and `SkipPauseForTests()`.
 - `BrewPanel` pauses 0.6 s after each step (`StepPauseSeconds`) so feedback is readable; `BrewFinished` fires after the last pause. It is modal while brewing (mouse filter Stop). One `Begin` per run: a second `Begin` supersedes the first, which never emits. Zero steps emit 1.0 deferred. `Begin` before `_Ready` starts once ready.
 - `TimingBarMath.Accuracy` with `zeroDistance <= perfectHalfWidth` is a step function (no divide by zero). "Perfect!" means accuracy at least `1 - 1e-9`. `TimingBar` ignores input on the frame a run begins.
+
+## WP-E additions (integration)
+No contract signature changed. Additions and decisions:
+- `CafeScreen`: public test hooks `Tick(double)`, `ClickAt(Vector2)`, `DismissDialogue()`, `MoveFocus(int)`, `NavigateHook` (an `Action<Screen>`, defaults to `ScreenKit.GoTo`), and read-only `Dialogue`, `ActiveBrew`, `Room`, `Summary`, `ScheduleCount`, `VisitCount`, `TicketCount`, `Finished`. Time is driven by `_Process` -> `Tick`; the schedule clock is `GameState.ClockSeconds`.
+- `PrepScreen`: public `StartGrind/FinishGrind/SkipGrind/CloseOverlay/AdjustPastry/CycleSpecial/OpenShop` plus text/plan getters (used by `LoopSmoke`). One grind per day; skip keeps 0.75.
+- `CloseScreen`: `NextDay()`, `TotalText`, `NewTomorrowText`.
+- `tests/CozyBrew.Tests` now also compiles `scripts/cafe/view/BlinkTimer.cs` (Godot-free).
+- Behaviour decisions: customers are only created when a counter slot is free (door queue is a data queue, not a node); the clock keeps running while brewing; one conversation at a time (opening another order puts an unfinished order back to Waiting, a served customer leaves); served customers stay `CafeScreen.LingerSeconds` (6 s) for an optional chat; X/Esc dismisses the dialogue.
