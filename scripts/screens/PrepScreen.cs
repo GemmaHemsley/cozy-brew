@@ -37,6 +37,9 @@ public partial class PrepScreen : Control
 	public string CaseLeftText => _caseLeft?.Text ?? "";
 	public TimingBar GrindBar => _grindBar;
 
+	/// <summary>Minimum size of the whole centred panel; the panel is centred, so it fits the 320x180 screen if this does.</summary>
+	public Vector2 PanelMinimumSize => GetNode<Control>("Center/Panel").GetCombinedMinimumSize();
+
 	public override void _Ready()
 	{
 		_gs = GameState.Instance;

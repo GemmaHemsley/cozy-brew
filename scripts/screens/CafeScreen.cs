@@ -44,7 +44,7 @@ public partial class CafeScreen : Control
 	}
 
 	/// <summary>Test hook: how the screen changes screen. The smoke suite replaces it so no scene change happens.</summary>
-	public Action<Screen> NavigateHook = ScreenKit.GoTo;
+	internal Action<Screen> NavigateHook = ScreenKit.GoTo;
 
 	private GameState _gs;
 	private DayPlan _plan;
@@ -78,6 +78,7 @@ public partial class CafeScreen : Control
 	public int VisitCount => _visits.Count;
 	public bool Finished => _finished;
 	public int TicketCount => _tickets.Count;
+	public int WalkedOutCount => _summary.WalkedOut;
 
 	public override void _Ready()
 	{
@@ -151,8 +152,11 @@ public partial class CafeScreen : Control
 		while (_atDoor.Count > 0 && _slots.HasFree)
 			SpawnVisit(_atDoor.Dequeue());
 
-		foreach (var v in _visits.ToList())
+		// Index loop (no per-frame list copy); a visit is only removed later, when its Left signal fires.
+		for (int i = _visits.Count - 1; i >= 0; i--)
 		{
+			if (i >= _visits.Count) continue;
+			var v = _visits[i];
 			switch (v.State)
 			{
 				case VisitState.Waiting:
@@ -241,7 +245,10 @@ public partial class CafeScreen : Control
 
 	// ---------------------------------------------------------------- ordering, brewing, serving, chat
 
-	/// <summary>Click (or keyboard confirm) on a customer: take their order if they are waiting. Returns true if it did.</summary>
+	/// <summary>Click at a GLOBAL (canvas) position, e.g. the mouse: converted to the room's local space first.</summary>
+	public bool ClickAtGlobal(Vector2 globalPoint) => ClickAt(_room.ToLocal(globalPoint));
+
+	/// <summary>Click at a ROOM-LOCAL position (where customers' Position lives): take their order if waiting. True if it did.</summary>
 	public bool ClickAt(Vector2 point)
 	{
 		foreach (var v in _visits)
@@ -397,8 +404,12 @@ public partial class CafeScreen : Control
 
 	private void UpdateFocus()
 	{
-		var waiting = Waiting();
-		if (_focus == null || _focus.State != VisitState.Waiting) _focus = waiting.FirstOrDefault();
+		if (_focus == null || _focus.State != VisitState.Waiting)
+		{
+			_focus = null;
+			foreach (var v in _visits) // leftmost waiting customer (lowest slot), without allocating
+				if (v.State == VisitState.Waiting && (_focus == null || v.Slot < _focus.Slot)) _focus = v;
+		}
 		bool modal = _brew != null || _dialogueOwner != null;
 		_marker.Visible = _focus != null && !modal;
 		if (_marker.Visible)
@@ -424,7 +435,7 @@ public partial class CafeScreen : Control
 
 		if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
 		{
-			if (ClickAt(GetGlobalMousePosition())) GetViewport().SetInputAsHandled();
+			if (ClickAtGlobal(GetGlobalMousePosition())) GetViewport().SetInputAsHandled();
 			return;
 		}
 
