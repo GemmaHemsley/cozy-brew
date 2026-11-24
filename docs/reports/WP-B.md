@@ -38,3 +38,10 @@ App boots Main -> SceneRouter.GoTo(Title). Title -> Prep -> Open -> Close -> Pre
 ## Ideas for later
 - Fade-in on first boot is skipped nowhere: Main fades out of a blank screen for 0.2 s; could add an instant-first-load path.
 - Continue/Settings buttons, Title background from the café reference, HUD on Prep/Close.
+
+## Review round 1
+- Blocker: `ScreenKit.AddButton` and `ScreenKit.HandleConfirm` now ignore presses while `SceneRouter.IsTransitioning` (no action, no Confirm sound), so a double Z/Enter cannot run `AdvanceDay()`/`NewGame()` twice.
+- Hud: the per-frame `_Process` counter is replaced by a 1 s `Timer` child; `_Ready` null-guards `GameState.Instance`; `Refresh`/`RefreshClock` guard too.
+- SceneRouter: the fade layer is built in `_EnterTree`, so `GoTo` is safe before `_Ready`. A failed `ChangeSceneToFile` logs an error, stays on the current screen, and the tween fades back in and clears `IsTransitioning`. Added public `ResetTransition()` as a dev/test hook.
+- ShellSmoke: checks Prep's first button has focus, Z activates the focused button, presses are ignored during a transition (regression for the blocker) and work again afterwards; the suite calls `ResetTransition()` so no tween is running at exit. Now 27 checks, SMOKE OK; build 0 warnings; 14 unit tests pass.
+- Nits not changed (visual verification of odd-pixel centring, node-name ASCII, HUD on Prep/Close).

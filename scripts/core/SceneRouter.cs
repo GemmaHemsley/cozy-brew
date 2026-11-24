@@ -16,10 +16,10 @@ public partial class SceneRouter : Node
 	private ColorRect _fade;
 	private Tween _tween; // a Tween animates properties over time; it is created from a node and runs on its own
 
-	public override void _EnterTree() => Instance = this;
-
-	public override void _Ready()
+	// Built in _EnterTree (not _Ready) so GoTo is safe even when another autoload calls it during startup.
+	public override void _EnterTree()
 	{
+		Instance = this;
 		var layer = new CanvasLayer { Layer = FadeLayer };
 		AddChild(layer);
 
@@ -71,6 +71,18 @@ public partial class SceneRouter : Node
 	{
 		var error = GetTree().ChangeSceneToFile(PathOf(screen));
 		if (error != Error.Ok)
+		{
+			// Stay on the current screen: the tween still fades back in and clears IsTransitioning.
 			GD.PushError($"SceneRouter: could not load {PathOf(screen)}: {error}");
+		}
+	}
+
+	/// <summary>Dev/test hook: abort any running fade and leave the router idle (no scene change happens).</summary>
+	public void ResetTransition()
+	{
+		_tween?.Kill();
+		_fade.Modulate = new Color(1, 1, 1, 0);
+		_fade.MouseFilter = Control.MouseFilterEnum.Ignore;
+		IsTransitioning = false;
 	}
 }

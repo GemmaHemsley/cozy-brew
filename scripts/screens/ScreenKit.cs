@@ -44,6 +44,9 @@ public static class ScreenKit
 		var button = new Button { Text = text, CustomMinimumSize = new Vector2(width, 14), Name = text.Replace(" ", "") + "Button" };
 		button.Pressed += () =>
 		{
+			// The fade only blocks the mouse; keyboard presses must be rejected here (no sound, no action).
+			if (SceneRouter.Instance?.IsTransitioning == true)
+				return;
 			AudioHooks.Instance?.PlaySfx(SfxId.Confirm);
 			onPressed();
 		};
@@ -58,7 +61,7 @@ public static class ScreenKit
 	/// </summary>
 	public static void HandleConfirm(Control screen, InputEvent @event)
 	{
-		if (!@event.IsActionPressed("confirm") || @event.IsEcho())
+		if (!@event.IsActionPressed("confirm") || @event.IsEcho() || SceneRouter.Instance?.IsTransitioning == true)
 			return;
 		if (screen.GetViewport().GuiGetFocusOwner() is BaseButton { Disabled: false } button)
 		{

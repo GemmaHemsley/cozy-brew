@@ -36,9 +36,33 @@ public class ShellSmoke : ISmokeSuite
 		// Router: GoTo starts a transition, and a second call during it is ignored.
 		var router = SceneRouter.Instance;
 		t.That(!router.IsTransitioning, "router idle at start");
+
+		// Screens: first button has focus, and Z (confirm) activates it.
+		var prep = ResourceLoader.Load<PackedScene>(SceneRouter.PathOf(Screen.Prep)).Instantiate<Control>();
+		t.Root.AddChild(prep);
+		t.That(t.Root.GetViewport().GuiGetFocusOwner() is Button { Text: "Open shop" }, "Prep: first button has focus");
+		prep.Free();
+
+		int presses = 0;
+		var host = new Control();
+		t.Root.AddChild(host);
+		var button = ScreenKit.AddButton(host, "Test", () => presses++);
+		button.GrabFocus();
+		var confirm = new InputEventAction { Action = "confirm", Pressed = true };
+		ScreenKit.HandleConfirm(host, confirm);
+		t.That(presses == 1, "Z (confirm) activates the focused button");
+
+		// Regression: presses during a transition must do nothing (double Z on "Next day" used to run twice).
 		router.GoTo(Screen.Title);
 		t.That(router.IsTransitioning, "GoTo(Title) starts a transition");
 		router.GoTo(Screen.Prep); // must be ignored, no error
-		t.That(router.IsTransitioning, "second GoTo during transition is ignored");
+		ScreenKit.HandleConfirm(host, confirm);
+		button.EmitSignal(BaseButton.SignalName.Pressed);
+		t.That(presses == 1, "button and Z presses are ignored while transitioning");
+		router.ResetTransition(); // leave no tween running at exit
+		t.That(!router.IsTransitioning, "ResetTransition leaves the router idle");
+		ScreenKit.HandleConfirm(host, confirm);
+		t.That(presses == 2, "presses work again once idle");
+		host.Free();
 	}
 }

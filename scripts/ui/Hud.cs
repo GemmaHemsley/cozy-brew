@@ -9,7 +9,7 @@ public partial class Hud : CanvasLayer
 	private const int Margin = 5;
 	private Label _coins;
 	private Label _clock;
-	private double _sinceClockRefresh;
+	private Timer _clockTimer;
 
 	public string CoinText => _coins?.Text ?? "";
 	public string ClockText => _clock?.Text ?? "";
@@ -27,8 +27,14 @@ public partial class Hud : CanvasLayer
 
 		Refresh();
 
+		// A Timer node fires its Timeout signal on an interval, so no per-frame counting is needed.
+		_clockTimer = new Timer { WaitTime = 1.0, OneShot = false, Autostart = true };
+		_clockTimer.Timeout += RefreshClock;
+		AddChild(_clockTimer);
+
 		// Signals: events a node emits; += subscribes (C# event syntax), -= must be done in _ExitTree.
 		var gs = GameState.Instance;
+		if (gs == null) return;
 		gs.CoinsChanged += OnCoinsChanged;
 		gs.DayChanged += OnDayChanged;
 		gs.GameReset += Refresh;
@@ -43,19 +49,9 @@ public partial class Hud : CanvasLayer
 		gs.GameReset -= Refresh;
 	}
 
-	// _Process runs every frame; delta is seconds since the previous frame.
-	public override void _Process(double delta)
-	{
-		_sinceClockRefresh += delta;
-		if (_sinceClockRefresh >= 1.0)
-		{
-			_sinceClockRefresh = 0;
-			RefreshClock();
-		}
-	}
-
 	public void Refresh()
 	{
+		if (GameState.Instance == null) return;
 		_coins.Text = GameState.Instance.Coins.ToString();
 		RefreshClock();
 	}
@@ -63,8 +59,11 @@ public partial class Hud : CanvasLayer
 	private void OnCoinsChanged(int coins) => _coins.Text = coins.ToString();
 	private void OnDayChanged(int day) => RefreshClock();
 
-	private void RefreshClock() =>
+	private void RefreshClock()
+	{
+		if (GameState.Instance == null) return;
 		_clock.Text = $"Day {GameState.Instance.Day} · {GameState.Instance.GetClockText()}";
+	}
 
 	private PanelContainer MakePanel(string name, string iconKey, out Label label)
 	{
