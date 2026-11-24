@@ -6,6 +6,7 @@ public partial class CloseScreen : Control
 {
 	public string NewTomorrowText { get; private set; } = "";
 	public string TotalText { get; private set; } = "";
+	private bool _leaving;
 
 	public override void _Ready()
 	{
@@ -42,6 +43,8 @@ public partial class CloseScreen : Control
 	/// <summary>Advances the day (this resets LastSummary, already shown) and returns to Prep.</summary>
 	public void NextDay()
 	{
+		if (_leaving || SceneRouter.Instance?.IsTransitioning == true) return; // double activation must advance only once
+		_leaving = true;
 		GameState.Instance.AdvanceDay();
 		ScreenKit.GoTo(Screen.Prep);
 	}

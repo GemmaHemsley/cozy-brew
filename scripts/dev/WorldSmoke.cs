@@ -78,20 +78,6 @@ public class WorldSmoke : ISmokeSuite
 		t.That(early.Position == new Vector2(33, 44), "WalkTo before entering the tree snaps to the target without throwing");
 		early.Free();
 
-		// BlinkTimer (Godot-free, but the test project cannot link scripts/cafe/view, so it is covered here)
-		var blink = new BlinkTimer(new System.Random(1));
-		bool blinkedEarly = false;
-		for (int i = 0; i < 29; i++) { blink.Update(0.1); blinkedEarly |= blink.Blinking; }
-		t.That(!blinkedEarly, "BlinkTimer: no blink before 3 s");
-		bool sawBlink = false;
-		for (int i = 0; i < 21; i++) { blink.Update(0.1); sawBlink |= blink.Blinking; }
-		t.That(sawBlink, "BlinkTimer: blinks by 5 s");
-		var b2 = new BlinkTimer(new System.Random(2));
-		t.That(b2.Update(100) && b2.Blinking, "BlinkTimer: Update returns true on change; huge delta toggles once");
-		t.That(!b2.Update(BlinkTimer.BlinkSeconds / 2) && b2.Blinking, "BlinkTimer: Update returns false when state unchanged");
-		t.That(b2.Update(BlinkTimer.BlinkSeconds) && !b2.Blinking, "BlinkTimer: blink lasts about 0.12 s");
-		t.That(!b2.Update(BlinkTimer.MinInterval - 0.1) && !b2.Blinking, "BlinkTimer: next blink waits at least 3 s");
-
 		// DialogueBox
 		var box = GD.Load<PackedScene>("res://scenes/ui/DialogueBox.tscn").Instantiate<DialogueBox>();
 		t.Root.AddChild(box);

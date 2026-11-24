@@ -14,13 +14,13 @@ Godot terms used here, for a C# developer: a **scene** (`.tscn`) is a saved tree
 | WP-C café world views (room, barista, cat, customer, ticket, dialogue box) | **Done** (merged into `integration`) |
 | WP-D brew (timing bar, brew panel, recipes) | **Done** (merged into `integration`) |
 | WP-E integration (the real loop, Prep, Close) | **Done** (merged into `integration`) |
-| WP-F tuning and polish | To do |
+| WP-F tuning and polish | **Done** on branch `wp-f` (see docs/reports/WP-F.md) |
 
 Verified on `integration` after merging A-E: `dotnet test` 97 passed; headless smoke `SMOKE OK (156 checks)`. No visual (windowed) check has been done yet; layouts are unverified by eye.
 
 ### Resolved in WP-E / still open
 Resolved:
-- `BlinkTimer.cs` is linked into the xUnit project (4 tests in `BlinkTimerTests.cs`); the duplicate checks in `WorldSmoke` remain, harmless.
+- `BlinkTimer.cs` is linked into the xUnit project (4 tests in `BlinkTimerTests.cs`); the duplicate checks in `WorldSmoke` were removed in WP-F.
 - The deferred-emit path of `Customer.WalkTo`/`Leave` (called before the node is in the tree) is not used by the game: customers are added to the tree before `WalkTo`. It stays covered by the smoke suite only.
 - Screens forward Z through `ScreenKit.HandleConfirm`; `GameState.LastSummary` and `NewUnlocksTomorrow` are filled before `AdvanceDay()`; pastries use `Plan.TryTakePastry`; the grind bar uses the Shot step config (0.7 cycles/s).
 

@@ -30,9 +30,9 @@ public partial class DialogueBox : Control
 	{
 		if (_panel != null) return;
 
-		// Anchored to the bottom of the 320x180 screen: x 8..312 (8 px margins), bottom 5 px above the edge.
+		// Anchored to the bottom of the 320x180 screen: x 8..312 (8 px margins); 63 px is the content minimum (two-line text + buttons), bottom 2 px above the edge.
 		MouseFilter = MouseFilterEnum.Ignore;
-		_panel = new PanelContainer { Position = new Vector2(8, 118), Size = new Vector2(304, 57) };
+		_panel = new PanelContainer { Position = new Vector2(8, 115), Size = new Vector2(304, 63) };
 		AddChild(_panel);
 		var rows = new VBoxContainer();
 		rows.AddThemeConstantOverride("separation", 1);

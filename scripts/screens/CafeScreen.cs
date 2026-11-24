@@ -23,6 +23,7 @@ public partial class CafeScreen : Control
 	public const double ChatLineSeconds = 3.0;   // how long the small-talk line stays up
 	private const int TicketWidth = 86;          // OrderTicket content width (kept, see docs/CONTRACTS.md)
 	private const int TicketGap = 4;
+	private const int TicketTop = 28;            // below the HUD panels (they end at y=26)
 	private const int MaxTickets = 3;
 
 	private enum VisitState { Arriving, Waiting, Ordering, Brewing, Served, Leaving }
@@ -119,14 +120,14 @@ public partial class CafeScreen : Control
 
 		AddChild(GD.Load<PackedScene>("res://scenes/ui/Hud.tscn").Instantiate());
 
-		// CanvasLayer: UI drawn above the world. The DialogueBox positions itself at (8,118) inside its parent Control.
+		// CanvasLayer: UI drawn above the world. The DialogueBox positions itself at (8,115) inside its parent Control.
 		var layer = new CanvasLayer { Name = "UiLayer", Layer = 2 };
 		AddChild(layer);
 		_ui = new Control { Name = "Ui", MouseFilter = MouseFilterEnum.Ignore };
 		_ui.SetAnchorsPreset(LayoutPreset.FullRect);
 		layer.AddChild(_ui);
 
-		_ticketHost = new Control { Name = "Tickets", MouseFilter = MouseFilterEnum.Ignore, Position = new Vector2(4, 24) };
+		_ticketHost = new Control { Name = "Tickets", MouseFilter = MouseFilterEnum.Ignore, Position = new Vector2(4, TicketTop) };
 		_ui.AddChild(_ticketHost);
 
 		_dialogue = GD.Load<PackedScene>("res://scenes/ui/DialogueBox.tscn").Instantiate<DialogueBox>();
