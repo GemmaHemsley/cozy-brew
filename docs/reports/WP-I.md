@@ -41,3 +41,11 @@ None.
 ## Ideas for later
 - Optional spatial grid in TracePath if sample counts grow.
 - `StirTracker` could expose current-circle progress (0..1) for a UI ring.
+
+## Review fixes
+- Should-fix 1: the Latte worked example is now a per-step theory (each of Grind/Tamp/Pull/Steam/Pour zeroed in turn, total must drop by exactly that weight) plus a distinct-scores any-order test.
+- Should-fix 2: `Weights_match_rules` is a theory over all nine weights (including Mix 30, Top 30); a second test checks the count and that `Weights` is not a mutable dictionary.
+- Nits: removed unused `_day` in `Difficulty`; `OrderScore.Weights` is now wrapped in `ReadOnlyDictionary`; `TracePath.Spill` documented (empty ghost with samples = 1, plus the O(ghost x samples) per-read cost) and tested; `Meter.Tick` documents that the slow-zone rate is chosen from the value at the start of the tick, with a test using one large dt crossing slowFrom.
+- Left alone: Band positional-record/`with` bypass, Band.Scale(Infinity).
+- Committed the previously untracked `.uid` files.
+- Verified: `dotnet build` 0 warnings / 0 errors; `dotnet test` 177 passed; headless smoke `SMOKE OK (248 checks)`.

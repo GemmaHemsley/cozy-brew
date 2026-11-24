@@ -35,7 +35,8 @@ public sealed class TracePath
 		}
 	}
 
-	/// <summary>Fraction of samples farther than spillRadius from every ghost point (0 if no samples).</summary>
+	/// <summary>Fraction of samples farther than spillRadius from every ghost point (0 if no samples). With an empty ghost and at least one sample, every sample is spill, so 1.
+	/// Coverage, Spill and MeanDistance are O(ghost x samples) per read; read them once at the end of a step, not every frame.</summary>
 	public double Spill
 	{
 		get

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Xunit;
 
 public class StationCoreTests
@@ -119,11 +120,20 @@ public class StationCoreTests
 		var res = new[] { R(StepId.Grind, 100), R(StepId.Tamp, 50), R(StepId.Pull, 80) };
 		Assert.Equal((15 * 100 + 20 * 50 + 25 * 80) / 60.0, OrderScore.Compute(req, res), 9);
 	}
-	[Fact] public void Order_latte_worked_any_order()
+	[Theory]
+	[InlineData(StepId.Grind, 15)] [InlineData(StepId.Tamp, 20)] [InlineData(StepId.Pull, 25)] [InlineData(StepId.Steam, 20)] [InlineData(StepId.Pour, 20)]
+	public void Order_latte_each_step_weight(StepId zeroed, double weight)
+	{
+		// Every step scores 100 except one at 0: the total must lose exactly that step's weight out of 100.
+		var req = new[] { StepId.Grind, StepId.Tamp, StepId.Pull, StepId.Steam, StepId.Pour };
+		var res = req.Reverse().Select(s => R(s, s == zeroed ? 0 : 100)).ToArray();
+		Assert.Equal(100 - weight, OrderScore.Compute(req, res), 9);
+	}
+	[Fact] public void Order_latte_distinct_scores_any_order()
 	{
 		var req = new[] { StepId.Grind, StepId.Tamp, StepId.Pull, StepId.Steam, StepId.Pour };
-		var res = new[] { R(StepId.Pour, 0), R(StepId.Steam, 100), R(StepId.Pull, 100), R(StepId.Tamp, 100), R(StepId.Grind, 100) };
-		Assert.Equal(100.0 * 80 / 100, OrderScore.Compute(req, res), 9);
+		var res = new[] { R(StepId.Pour, 10), R(StepId.Steam, 30), R(StepId.Pull, 50), R(StepId.Tamp, 70), R(StepId.Grind, 90) };
+		Assert.Equal((15 * 90 + 20 * 70 + 25 * 50 + 20 * 30 + 20 * 10) / 100.0, OrderScore.Compute(req, res), 9);
 	}
 	[Fact] public void Order_throws_on_bad_input()
 	{
@@ -137,10 +147,25 @@ public class StationCoreTests
 	{
 		Assert.Equal(100, R(StepId.Mix, 250).Score); Assert.Equal(0, R(StepId.Mix, -5).Score); Assert.Equal(0, R(StepId.Mix, double.NaN).Score);
 	}
-	[Fact] public void Weights_match_rules()
+	[Theory]
+	[InlineData(StepId.Grind, 15)] [InlineData(StepId.Tamp, 20)] [InlineData(StepId.Pull, 25)] [InlineData(StepId.Whisk, 20)]
+	[InlineData(StepId.Steam, 20)] [InlineData(StepId.Pour, 20)] [InlineData(StepId.Mix, 30)] [InlineData(StepId.Bake, 40)] [InlineData(StepId.Top, 30)]
+	public void Weights_match_rules(StepId step, double weight) => Assert.Equal(weight, OrderScore.Weights[step]);
+	[Fact] public void Weights_cover_all_nine_and_are_read_only()
 	{
-		Assert.Equal(15, OrderScore.Weights[StepId.Grind]); Assert.Equal(40, OrderScore.Weights[StepId.Bake]);
 		Assert.Equal(9, OrderScore.Weights.Count);
+		Assert.False(OrderScore.Weights is Dictionary<StepId, double>);
+		Assert.False(OrderScore.Weights is IDictionary<StepId, double> d && !d.IsReadOnly);
+	}
+	[Fact] public void Trace_empty_ghost_with_samples_is_all_spill()
+	{
+		var t = new TracePath(Array.Empty<Pt>(), 0.05, 0.1); t.AddSample(new Pt(0, 0));
+		Assert.Equal(1, t.Spill); Assert.Equal(0, t.Coverage); Assert.Equal(0, t.MeanDistance);
+	}
+	[Fact] public void Meter_large_dt_uses_rate_at_start_of_tick()
+	{
+		var n = new Meter(0, 100, 2.0, 16, 0.5); n.Reset(10); n.Hold(); n.Tick(10);
+		Assert.Equal(30, n.Value, 9); // whole tick at the fast rate even though it crosses 16
 	}
 
 	// ---- StarRating

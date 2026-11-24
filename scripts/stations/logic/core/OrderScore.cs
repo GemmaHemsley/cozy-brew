@@ -1,14 +1,15 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Linq;
 
 public static class OrderScore
 {
-	public static readonly IReadOnlyDictionary<StepId, double> Weights = new Dictionary<StepId, double>
+	public static readonly IReadOnlyDictionary<StepId, double> Weights = new ReadOnlyDictionary<StepId, double>(new Dictionary<StepId, double>
 	{
 		[StepId.Grind] = 15, [StepId.Tamp] = 20, [StepId.Pull] = 25, [StepId.Whisk] = 20, [StepId.Steam] = 20,
 		[StepId.Pour] = 20, [StepId.Mix] = 30, [StepId.Bake] = 40, [StepId.Top] = 30,
-	};
+	});
 
 	/// <summary>0..100, sum(w x score) / sum(w) over the required steps. Throws ArgumentException on an empty
 	/// requirement, a missing result, a result for a non-required step, or a duplicate step.</summary>

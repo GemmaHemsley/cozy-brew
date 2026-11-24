@@ -20,6 +20,8 @@ public sealed class Meter
 	public void Hold() => Holding = true;
 	public void Release() => Holding = false;
 
+	/// <summary>Advances the value while held. The rate (slow zone or not) is chosen from the value at the START of the tick,
+	/// so one large dt that crosses slowFrom still runs entirely at the old rate. Use small steps (per frame) for accuracy.</summary>
 	public void Tick(double dt)
 	{
 		if (!(dt > 0) || !Holding) return;

@@ -8,11 +8,9 @@ public sealed class Difficulty
 	public const int DaysPerWeek = 7;
 
 	private readonly HashSet<StationUpgrade> _upgrades;
-	private readonly int _day;
 
 	public Difficulty(int day, IReadOnlyCollection<StationUpgrade> upgrades, bool relaxed)
 	{
-		_day = day;
 		_upgrades = new HashSet<StationUpgrade>(upgrades);
 		Relaxed = relaxed;
 		Week = WeekOf(day);
