@@ -82,3 +82,20 @@ Every class is `public partial class` (Godot nodes) with filename == class name.
 - **Save/load:** `GameState` is plain data; serialise it by item/regular *names*, not numbers.
 - **Audio:** fill in `AudioHooks`; call sites exist.
 - **Pour art, walk cycles, seated poses:** art not made; swap in via `ArtCatalog`.
+
+## Stations (phase 2, planned; see docs/CONTRACTS.md "Phase 2" and docs/GAME_RULES.md "Stations")
+Hands-on stations replace the single timing bar for drinks and add a bakery. Nothing here is built yet (WP-H wrote the docs and the art keys).
+
+```
+Open screen ("Start brewing") ──► StationSession (WP-O) ──► StationShell (WP-L): ticket, step tracker, instructions, tabs
+   Tabs: Order (WP-O panel) · Espresso · Milk · Mix · Oven · Top      every screen stays alive; Tick(dt) runs for all of them
+   EspressoStation (WP-M)  Grind → Tamp → Pull       drives CoffeeOrderRun (WP-J)
+   MilkStation     (WP-M)  Whisk → Steam → Pour      drives CoffeeOrderRun (WP-J)
+   MixStation / OvenStation / TopStation (WP-N)       drive MixModel → Oven.Enqueue → shared Oven → ToppingModel (WP-K)
+Finished(StationStepScore list) ──► StepResults ──► OrderScore (WP-I) ──► stars + accuracy = score/100 ──► existing TipCalculator ──► coins, chat point
+```
+- **Logic is Godot-free and tested**: `scripts/stations/logic/core` (Band, Meter, TracePath, StirTracker, OrderScore, StarRating, Difficulty), `.../coffee`, `.../bakery`, `scripts/stations/integration`. Views and screens are Godot nodes with smoke tests. Godot nodes never live in a folder the test project compiles (`scripts/stations/session` holds `StationSession`).
+- **One Oven per day** (`GameState.DayOven`), ticked by the café loop on every screen, so baking continues while the player makes coffee. Relaxed mode pauses it off the Oven tab. In Prep it runs at 4x for batch baking that fills `DayPlan` stock (quality tracked in a parallel `PastryStock`).
+- **Art**: `art/stations/1x` sprites and `art/stations/screens` backgrounds, keys in `StationArtKeys`, registered with `ArtCatalog` by `StationArt.RegisterAll()`. Layout rectangles come from `layout.json` through `StationLayout` (file missing from the pack at WP-H time).
+- **Old brew path stays**: `BrewPanel`/`TimingBar` remain for the Prep grind and as fallback; only drink orders move to stations.
+- Folders added: `scripts/stations/{logic/core,logic/coffee,logic/bakery,integration,session,ui/shell,ui/widgets,ui/coffee,ui/bakery}`, `scenes/stations/{widgets,coffee,bakery}`.
