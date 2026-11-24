@@ -1,0 +1,41 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/cafe/view/RoomPreview.cs" id="1_prev"]
+[ext_resource type="PackedScene" path="res://scenes/actors/CafeRoom.tscn" id="2_room"]
+[ext_resource type="PackedScene" path="res://scenes/actors/Barista.tscn" id="3_barista"]
+[ext_resource type="PackedScene" path="res://scenes/actors/Biscuit.tscn" id="4_cat"]
+[ext_resource type="PackedScene" path="res://scenes/actors/Customer.tscn" id="5_cust"]
+[ext_resource type="PackedScene" path="res://scenes/ui/OrderTicket.tscn" id="6_ticket"]
+[ext_resource type="PackedScene" path="res://scenes/ui/DialogueBox.tscn" id="7_dialogue"]
+
+[node name="RoomPreview" type="Node2D"]
+script = ExtResource("1_prev")
+
+[node name="Room" parent="." instance=ExtResource("2_room")]
+
+[node name="Barista" parent="Room" instance=ExtResource("3_barista")]
+position = Vector2(120, 80)
+
+[node name="Biscuit" parent="Room" instance=ExtResource("4_cat")]
+position = Vector2(280, 101)
+
+[node name="Customer0" parent="Room" instance=ExtResource("5_cust")]
+position = Vector2(96, 118)
+
+[node name="Customer1" parent="Room" instance=ExtResource("5_cust")]
+position = Vector2(160, 118)
+
+[node name="Customer2" parent="Room" instance=ExtResource("5_cust")]
+position = Vector2(224, 118)
+
+[node name="UiLayer" type="CanvasLayer" parent="."]
+
+[node name="OrderTicket" parent="UiLayer" instance=ExtResource("6_ticket")]
+layout_mode = 3
+anchors_preset = 0
+offset_left = 232.0
+offset_top = 8.0
+
+[node name="DialogueBox" parent="UiLayer" instance=ExtResource("7_dialogue")]
+layout_mode = 3
+anchors_preset = 0
