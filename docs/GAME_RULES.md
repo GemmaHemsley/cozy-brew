@@ -70,3 +70,6 @@ These are **starting values** so work packages aren't blocked. They are tuning k
 
 ## Win/lose
 There is none. Days continue forever.
+
+## Economy check (WP-F)
+`CafeEconomySimulationTests` plays whole days over the real spawner and `TipCalculator`. No tuning constant was changed. Average coins per day (30 seeds, every customer served; accuracy / patience remaining): 0.7 / 0.6 earns 44, 57, 68, 78, 95 on days 1 to 5. A bad player (0.4 / 0.3) still earns every day (sales are always paid).

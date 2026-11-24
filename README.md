@@ -28,7 +28,7 @@ $GODOT --path .                                # play the game (needs a display)
 $GODOT --path . res://scenes/dev/RoomPreview.tscn   # view the café room with barista, cat, customers, ticket and dialogue box
 ```
 
-Smoke suites (`scripts/dev/*Smoke.cs`, each an `ISmokeSuite`, all run by `SmokeTest`): Foundation, CafeLogic (WP-A), Shell (WP-B), World (WP-C), Brew (WP-D), Loop (WP-E). Currently `SMOKE OK (156 checks)`; `dotnet test` runs 97 tests. The smoke run is synchronous, so layout and timing are not checked by eye: playtest in a window too. Click-by-click manual test path: [docs/reports/WP-E.md](docs/reports/WP-E.md) ("Manual test path").
+Smoke suites (`scripts/dev/*Smoke.cs`, each an `ISmokeSuite`, all run by `SmokeTest`): Foundation, CafeLogic (WP-A), Shell (WP-B), World (WP-C), Brew (WP-D), Loop (WP-E), Layout and Robustness (WP-F). Currently `SMOKE OK (178 checks)`; `dotnet test` runs 103 tests. The smoke run is synchronous, so layout and timing are not checked by eye: playtest in a window too. Click-by-click manual test path: [docs/reports/WP-E.md](docs/reports/WP-E.md) ("Manual test path").
 
 ## Layout
 ```

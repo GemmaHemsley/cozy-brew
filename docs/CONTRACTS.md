@@ -186,7 +186,7 @@ Source: `docs/reports/WP-*.md`. Contract signatures are intact; these are additi
 - `Customer.ActiveTween` is a public getter used only as a test hook (smoke steps the tween with `CustomStep`). Extras: `Customer.ShowName`, `OrderTicket.ItemName/CustomerName`, `DialogueBox.NameText/LineText/BrewEnabled/ChatEnabled`.
 - `Customer.WalkTo`/`Leave` before the node is in the tree snap to the target and emit deferred. A new call supersedes a running slide (the superseded one emits nothing); each call emits at most once; treat `Left` as terminal.
 - `OrderTicket` is about 86 px wide (content minimum), not 80. `DialogueBox.Hide()` uses `new`; `Show(string,string)` is an overload; the line is capped at 2 lines with an ellipsis; focus is managed by `EnsureFocus()`.
-- Views are placed by the caller: `DialogueBox` self-positions at (8,118) so it needs a `CanvasLayer`/`Control` parent; actors must be children of `CafeRoom` to y-sort. Layout: slots y=118 at x 96/160/224, barista (120,80), door (-16,118).
+- Views are placed by the caller: `DialogueBox` self-positions at (8,115) so it needs a `CanvasLayer`/`Control` parent; actors must be children of `CafeRoom` to y-sort. Layout: slots y=114 at x 96/160/224 (feet stay above the dialogue box top, y=115), barista (120,80), door (-16,114).
 
 **WP-D**
 - Extras: `TimingBar.StopNow/Cancel/Running/Target/MarkerPosition`; `BrewPanel.StepCount/StepIndex/StepText/Bar/Active`, static `LabelFor`; test hooks `BrewPanel.RunPendingForTests()` and `SkipPauseForTests()`.

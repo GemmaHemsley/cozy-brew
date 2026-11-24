@@ -6,7 +6,7 @@ using Godot;
 /// </summary>
 public partial class Hud : CanvasLayer
 {
-	private const int Margin = 5;
+	internal const int Margin = 5;
 	private Label _coins;
 	private Label _clock;
 	private Timer _clockTimer;
