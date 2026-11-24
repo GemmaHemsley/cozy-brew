@@ -105,7 +105,7 @@ You must NOT edit: anything else. Request changes in your report.
 
 Build exactly the types in the contract, numbers from GAME_RULES "Stations" (each one named constant):
 Band (min, max, Contains, Scale(factor) around its centre), Meter (value 0..1 or a unit range, rate with optional slow zone, Hold/Release/Tick(dt),
-Stop, Score using band + falloff, IsOver(warnFrom)), TracePath (ghost points; AddSample; Coverage = fraction of ghost within hit radius of a sample;
+Stop, Score using band + falloff, IsOver(warnFrom)), StirTracker (shared circle counting, see contract), TracePath (ghost points; AddSample; Coverage = fraction of ghost within hit radius of a sample;
 Spill = fraction of samples farther than spill radius; MeanDistance; Score), StepId, StepResult, OrderScore (weighted, renormalised over the steps
 present), StarRating, StationUpgrade, Difficulty (band scale from week, upgrades, Relaxed; floor from GAME_RULES).
 No `using Godot;` anywhere under scripts/stations/logic.
@@ -142,7 +142,7 @@ Goal: the frame every station screen lives in, plus the reusable widgets, so WP-
 This package does not depend on WP-I: widgets take plain values (floats, bands as min/max), not Meter objects.
 
 You OWN (create/edit): scenes/stations/StationShell.tscn, scenes/stations/widgets/**, scripts/stations/ui/shell/**, scripts/stations/ui/widgets/**,
-  scripts/stations/StationLayout.cs, project.godot (input map additions only), scripts/dev/StationShellSmoke.cs, docs/reports/WP-L.md.
+  scripts/stations/StationLayout.cs, scripts/stations/StationArt.cs, project.godot (input map additions only), scripts/dev/StationShellSmoke.cs, docs/reports/WP-L.md.
 You must NOT edit: anything else. Request changes in your report.
 
 Build what the contract lists:
