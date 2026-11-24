@@ -50,9 +50,44 @@ bm.save(f'{OUT}/1x/hero_muffin__path.png'); bm.save(f'{OUT}/4x/hero_muffin__path
 bm2, _ = big_muffin(1, False)
 bm2.save(f'{OUT}/1x/hero_muffin__drizzled.png'); bm2.save(f'{OUT}/4x/hero_muffin__drizzled.png', 4)
 
+import screens2
 for k, f in SCREENS.items():
+    screens2.CLEAN = False
     im = f()
-    im.save(f'{OUT}/screens/{k}.png'); im.save(f'{OUT}/screens/{k}_4x.png', 4)
+    im.save(f'{OUT}/screens/{k}_mockup.png'); im.save(f'{OUT}/screens/{k}_mockup_4x.png', 4)
+    screens2.CLEAN = True
+    bg = f()
+    bg.save(f'{OUT}/screens/{k}_bg.png'); bg.save(f'{OUT}/screens/{k}_bg_4x.png', 4)
+screens2.CLEAN = False
+
+# station-size parts (exact size used on each screen) + state families at that size
+os.makedirs(f'{OUT}/stations', exist_ok=True)
+for scr, parts in screens2.PARTS.items():
+    os.makedirs(f'{OUT}/stations/{scr}', exist_ok=True)
+    for name, sp in parts.items():
+        if name in ('basket_r30', 'cup', 'pitcher_cutaway', 'cup_top_r34', 'bowl_w104', 'hero_pastry'):
+            continue   # exported as full state families below
+        if 'meter' in name or 'timer' in name or name.startswith(('slot_', 'waiting_', 'rack_', 'plate_', 'shelf_', 'added_', 'tool_')):
+            continue   # meters/timers are drawn in code; pastries/ingredients/tools use the 1x sprites
+        sp.save(f'{OUT}/stations/{scr}/{name}.png')
+fam = {
+    'espresso': [(f'basket_r30__{st}', basket(st, r=30)) for st in ['empty', 'loose', 'tamped', 'uneven', 'channel', 'spent']]
+                + [('tamper_top_r23', tamper_top(23)), ('bubble_level', bubble_level((0, 0)))]
+                + [(f'cup__fill{i}', cup(i)) for i in range(5)],
+    'milk': [(f'cup_top_r34__{a}', cup_top(a, r=34)) for a in ['none', 'crema', 'blob', 'heart', 'tulip', 'rosetta']]
+            + [('pitcher_shell_56x72', pitcher_cutaway(56, 72, 0, 0, 'cold', wand=False))],
+    'mix': [(f'bowl_w104__{st}', bowl(st, 104)) for st in ['empty', 'dry', 'streaky', 'smooth', 'tough']],
+    'top': [('hero_muffin__plain', big_muffin(0, ghost=False)[0]), ('hero_muffin__guide', big_muffin(0, ghost=True)[0]),
+            ('hero_muffin__drizzled', big_muffin(1, ghost=False)[0])],
+}
+for scr, items in fam.items():
+    for name, sp in items:
+        sp.save(f'{OUT}/stations/{scr}/{name}.png')
+
+layout = {'note': '1x pixel coords on the 320x180 screen, [x, y, w, h] top-left. Scale by the same integer as the background.',
+          'counter_y': screens2.COUNTER, 'screens': screens2.ANCHORS,
+          'drizzle_path_muffin': {'relative_to': 'top.hero_pastry', 'points': big_muffin(0)[1]}}
+json.dump(layout, open(f'{OUT}/stations/layout.json', 'w'), indent=1)
 
 json.dump(STRIPS, open(f'{OUT}/strips/manifest.json', 'w'), indent=1)
 shutil.copy(__file__, f'{OUT}/build2.py')

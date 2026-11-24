@@ -600,5 +600,19 @@ def big_muffin(drizzle_upto=1.0, ghost=True):
     return s, pts
 
 
+def tamper_top(r=23):
+    """Tamper seen from above (place bubble_level on the knob)."""
+    d = 2 * r + 6
+    s = S(d, d)
+    cx = cy = r + 1.5
+    s.disc(cx + 2, cy + 3, r, 'DR')
+    s.disc(cx, cy, r, 'E'); s.disc(cx, cy, r - 1, 'SK')
+    s.disc(cx, cy, r - 1, 'MI', cond=lambda x, y: (x + .5 - cx + 3) ** 2 + (y + .5 - cy + 3) ** 2 > (r - 2) ** 2)
+    s.disc(cx, cy, r - 1, 'DU', cond=lambda x, y: (x + .5 - cx - 2) ** 2 + (y + .5 - cy - 2) ** 2 > (r - 2) ** 2)
+    s.disc(cx, cy, 13, 'E'); s.disc(cx, cy, 12, 'OA')
+    s.disc(cx - 2, cy - 2, 9, 'HO', cond=lambda x, y: (x + .5 - cx - 1) ** 2 + (y + .5 - cy - 1) ** 2 > 81)
+    return s
+
+
 if __name__ == '__main__':
     pass

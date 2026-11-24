@@ -5,6 +5,23 @@ from px import S, c
 from sprites2 import *
 
 W, H = 320, 180
+CLEAN = False          # True = background only (no moving parts)
+ANCHORS = {}           # screen -> name -> [x, y, w, h] in 1x px
+PARTS = {}             # screen -> name -> sprite as placed
+_CUR = ['']
+
+
+def dyn(s, name, sp, x, y):
+    """Paste a moving part unless CLEAN; always record where it goes."""
+    x, y = int(x), int(y)
+    ANCHORS.setdefault(_CUR[0], {})[name] = [x, y, sp.w, sp.h]
+    PARTS.setdefault(_CUR[0], {})[name] = sp
+    if not CLEAN:
+        s.paste(sp, x, y)
+
+
+def anchor(name, x, y, w, h):
+    ANCHORS.setdefault(_CUR[0], {})[name] = [int(x), int(y), int(w), int(h)]
 COUNTER = 118
 
 
@@ -92,6 +109,7 @@ def dotted_ellipse(s, cx, cy, rx, ry, col, step=10):
 
 # ------------------------------------------------------------------ screens
 def espresso_screen():
+    _CUR[0] = 'espresso'
     s = S(W, H, 'CH')
     brick(s, 0, 0, W, COUNTER)
     hanging_lamp(s, 40); hanging_lamp(s, 152, l=8)
@@ -99,24 +117,27 @@ def espresso_screen():
     # grinder + portafilter + dose gauge
     g = grinder()
     s.paste(g, 22, COUNTER - g.h)
-    s.paste(portafilter(True).flip(), 14, COUNTER - 9)
-    s.paste(gauge_bar(46, (.7, .86), .78, vertical=True), 56, 66)
+    dyn(s, 'portafilter_at_grinder', portafilter(True).flip(), 14, COUNTER - 9)
+    dyn(s, 'dose_meter', gauge_bar(46, (.7, .86), .78, vertical=True), 56, 66)
     # tamping inset: wooden mat, basket, tamper from above, bubble level on knob
     s.rect(98, 30, 84, 80, 'E'); s.rect(99, 31, 82, 78, 'DR'); s.rect(101, 33, 78, 74, 'WA')
     for y in range(36, 106, 6):
         s.hl(102, y, 76, 'DR')
     b = basket('loose', r=30)
-    s.paste(b, 109, 39)
+    dyn(s, 'basket_r30', b, 109, 39)
     cx, cy = 109 + b.w / 2, 39 + b.h / 2
-    s.disc(cx + 2, cy + 3, 23, 'DR')                                  # tamper shadow
-    s.disc(cx, cy, 23, 'E'); s.disc(cx, cy, 22, 'SK')
-    s.disc(cx, cy, 22, 'MI', cond=lambda x, y: (x + .5 - cx + 3) ** 2 + (y + .5 - cy + 3) ** 2 > 21 ** 2)
-    s.disc(cx, cy, 22, 'DU', cond=lambda x, y: (x + .5 - cx - 2) ** 2 + (y + .5 - cy - 2) ** 2 > 21 ** 2)
-    s.disc(cx, cy, 13, 'E'); s.disc(cx, cy, 12, 'OA'); s.disc(cx - 2, cy - 2, 9, 'HO', cond=lambda x, y: (x + .5 - cx - 1) ** 2 + (y + .5 - cy - 1) ** 2 > 81)
+    anchor('tamper_top_r23', cx - 24.5, cy - 24.5, 52, 52)
+    if not CLEAN:
+      if True:
+        s.disc(cx + 2, cy + 3, 23, 'DR')                                  # tamper shadow
+        s.disc(cx, cy, 23, 'E'); s.disc(cx, cy, 22, 'SK')
+        s.disc(cx, cy, 22, 'MI', cond=lambda x, y: (x + .5 - cx + 3) ** 2 + (y + .5 - cy + 3) ** 2 > 21 ** 2)
+        s.disc(cx, cy, 22, 'DU', cond=lambda x, y: (x + .5 - cx - 2) ** 2 + (y + .5 - cy - 2) ** 2 > 21 ** 2)
+        s.disc(cx, cy, 13, 'E'); s.disc(cx, cy, 12, 'OA'); s.disc(cx - 2, cy - 2, 9, 'HO', cond=lambda x, y: (x + .5 - cx - 1) ** 2 + (y + .5 - cy - 1) ** 2 > 81)
     bl = bubble_level((2, -1))
-    s.paste(bl, cx - 10, cy - 10)
+    dyn(s, 'bubble_level', bl, cx - 10, cy - 10)
     # pressure gauge right of inset
-    s.paste(gauge_bar(70, (.62, .8), .55, vertical=True), 186, 36)
+    dyn(s, 'pressure_meter', gauge_bar(70, (.62, .8), .55, vertical=True), 186, 36)
     # machine on the right
     machine(s, 214, 0, 106, 74)
     s.rect(214, 74, 106, 1, 'E')
@@ -129,20 +150,21 @@ def espresso_screen():
     s.rect(256, 60, 26, 14, 'SK'); s.hl(256, 60, 26, 'MI'); s.rect(256, 60, 1, 14, 'E'); s.rect(281, 60, 1, 14, 'E')
     s.rect(258, 74, 22, 5, 'DU'); s.rect(258, 74, 22, 1, 'E')
     pf = portafilter(True)
-    s.paste(pf.flip(), 245, 76)
+    dyn(s, 'portafilter_locked', pf.flip(), 245, 76)
     # stream into cup
     st = stream('tiger', 0)
-    s.paste(st, 263, 88)
+    dyn(s, 'shot_stream', st, 263, 88)
     s.rect(232, COUNTER - 5, 84, 5, 'DU'); s.hl(232, COUNTER - 5, 84, 'SK'); s.hl(232, COUNTER - 1, 84, 'E')
     for x in range(236, 314, 4):
         s.p(x, COUNTER - 3, 'E')
     cp = cup(3)
-    s.paste(cp, 256, COUNTER - 5 - cp.h + 1)
-    s.paste(ring_timer(11, .55, (.66, .88), .95), 222, 84)
+    dyn(s, 'cup', cp, 256, COUNTER - 5 - cp.h + 1)
+    dyn(s, 'shot_timer', ring_timer(11, .55, (.66, .88), .95), 222, 84)
     return s
 
 
 def milk_screen():
+    _CUR[0] = 'milk'
     s = S(W, H, 'CH')
     brick(s, 0, 0, W, COUNTER)
     hanging_lamp(s, 176); hanging_lamp(s, 290, l=8)
@@ -153,17 +175,19 @@ def milk_screen():
     s.rect(60, 62, 4, 10, 'DU'); s.vl(60, 62, 10, 'SK')
     s.rect(58, 60, 8, 3, 'SK'); s.outline_ = None
     pc = pitcher_cutaway(56, 72, .55, .13, 'steam', wand_depth=.12)
-    s.paste(pc, 52, COUNTER - pc.h)
-    # puffs of steam above pitcher
-    for (x, y) in [(92, 30), (100, 24), (96, 18), (108, 28)]:
+    dyn(s, 'pitcher_cutaway', pc, 52, COUNTER - pc.h)
+    anchor('steam_puffs', 88, 14, 24, 20)
+    for (x, y) in ([] if CLEAN else [(92, 30), (100, 24), (96, 18), (108, 28)]):
         s.disc(x, y, 3, 'MI'); s.disc(x + 1, y + 1, 2, 'CR')
-    s.paste(thermo(64, .5), 140, 34)
+    dyn(s, 'thermometer', thermo(64, .5), 140, 34)
     # pour inset
     s.rect(182, 22, 124, 92, 'E'); s.rect(183, 23, 122, 90, 'DR'); s.rect(185, 25, 118, 86, 'WA')
     for y in range(28, 110, 6):
         s.hl(186, y, 116, 'DR')
     cp = cup_top('crema', r=34)
-    s.paste(cp, 204, 27)
+    dyn(s, 'cup_top_r34', cp, 204, 27)
+    if CLEAN:
+        return s
     # ghost heart target
     ref = cup_top('heart', r=34)
     for y in range(ref.h):
@@ -181,36 +205,40 @@ def milk_screen():
     tp.rect(22, 6, 6, 3, 'SK')
     tp.outline()
     tp.hl(8, 3, 12, 'MI')
-    s.paste(tp, 266, 36)
+    dyn(s, 'pour_pitcher', tp, 266, 36)
     s.vl(268, 44, 22, 'MI'); s.vl(269, 44, 22, 'CR')
     return s
 
 
 def mix_screen():
+    _CUR[0] = 'mix'
     s = S(W, H, 'CR')
     tile_wall(s, 0, 0, W, COUNTER)
     hanging_lamp(s, 160, l=6)
     shelf(s, 10, 48, 300)
     for i, k in enumerate(INGR):
         ic = ingredient(k)
-        s.paste(ic, 22 + i * 32, 48 - ic.h)
+        dyn(s, f'shelf_{k}', ic, 22 + i * 32, 48 - ic.h)
     counter(s)
     b = bowl('streaky', 104)
     bx, by = 108, COUNTER + 3 - b.h
-    s.paste(b, bx, by)
+    dyn(s, 'bowl_w104', b, bx, by)
     ry = int(104 * .65) * .22
-    dotted_ellipse(s, bx + b.w / 2, by + ry + 2, 30, ry - 6, 'E', step=12)
+    anchor('stir_ring', bx + b.w / 2 - 30, by + ry + 2 - (ry - 6), 60, 2 * (ry - 6))
+    if not CLEAN:
+        dotted_ellipse(s, bx + b.w / 2, by + ry + 2, 30, ry - 6, 'E', step=12)
     wk = whisk()
-    s.paste(wk, bx + 64, by - 8)
+    dyn(s, 'whisk', wk, bx + 64, by - 8)
     # recipe tray of added ingredients to the left
     for i, k in enumerate(['flour', 'egg', 'berries']):
         ic = ingredient(k)
-        s.paste(ic, 24 + i * 18, COUNTER - ic.h)
-    s.paste(gauge_bar(104, (.55, .78), .48), bx, COUNTER + 14)
+        dyn(s, f'added_{i}', ic, 24 + i * 18, COUNTER - ic.h)
+    dyn(s, 'stir_meter', gauge_bar(104, (.55, .78), .48), bx, COUNTER + 14)
     return s
 
 
 def oven_screen():
+    _CUR[0] = 'oven'
     s = S(W, H, 'CR')
     tile_wall(s, 0, 0, W, COUNTER)
     counter(s)
@@ -230,30 +258,31 @@ def oven_screen():
     s.line(ox + 18, oy + 60, ox + 24, oy + 54, 'WA')
     # tray + pastries at three stages
     t = tray(3, 108)
-    s.paste(t, ox + 14, oy + 88)
+    dyn(s, 'oven_tray', t, ox + 14, oy + 88)
     items = [croissant('raw'), muffin('under'), cookie('golden')]
     for i, it in enumerate(items):
-        s.paste(it, ox + 22 + i * 36, oy + 89 - it.h)
+        dyn(s, f'slot_{i}_pastry', it, ox + 22 + i * 36, oy + 89 - it.h)
     # per-slot timers on the control panel
     for i, prog in enumerate([.22, .5, .72]):
-        s.paste(ring_timer(10, prog, (.64, .82), .93), ox + 20 + i * 36, oy + 6)
+        dyn(s, f'slot_{i}_timer', ring_timer(10, prog, (.64, .82), .93), ox + 20 + i * 36, oy + 6)
     # temperature dial
     gauge_dial(s, ox + 124, oy + 17, 6, 30)
     # left: waiting raw tray, right: cooling rack
     s.rect(10, COUNTER - 3, 70, 3, 'DU'); s.hl(10, COUNTER - 3, 70, 'SK')
     for i, it in enumerate([cookie('raw'), muffin('raw')]):
-        s.paste(it, 18 + i * 26, COUNTER - 3 - it.h)
+        dyn(s, f'waiting_{i}', it, 18 + i * 26, COUNTER - 3 - it.h)
     for yy in (62, 92):
         s.rect(240, yy, 72, 2, 'E'); s.hl(240, yy, 72, 'SK')
     s.vl(242, 50, COUNTER - 50, 'E'); s.vl(309, 50, COUNTER - 50, 'E')
     for i, it in enumerate([croissant('golden'), muffin('golden'), cookie('burnt')]):
-        s.paste(it, 248 + i * 21, 62 - it.h)
+        dyn(s, f'rack_top_{i}', it, 248 + i * 21, 62 - it.h)
     for i, it in enumerate([cake('golden')]):
-        s.paste(it, 252 + i * 22, 92 - it.h)
+        dyn(s, f'rack_low_{i}', it, 252 + i * 22, 92 - it.h)
     return s
 
 
 def top_screen(prog=.55):
+    _CUR[0] = 'top'
     s = S(W, H, 'CR')
     tile_wall(s, 0, 0, W, COUNTER)
     hanging_lamp(s, 60, l=4)
@@ -262,22 +291,22 @@ def top_screen(prog=.55):
     for i, k in enumerate(TOOLS):
         tl = topping_tool(k)
         x = 12 + i * 20
-        s.paste(tl, x, 64 - tl.h)
-        if i == 0:
+        dyn(s, f'tool_{k}', tl, x, 64 - tl.h)
+        if i == 0 and not CLEAN:
             s.rect(x, 69, 16, 2, 'LP')
     # turntable + hero muffin
     s.ell(160, 112, 44, 6, 'E'); s.ell(160, 111, 43, 5, 'SK'); s.ell(160, 110, 40, 3.5, 'MI')
     s.rect(156, 116, 8, 2, 'DU')
     m, _ = big_muffin(prog)
-    s.paste(m, 160 - m.w // 2 + 1, 112 - m.h + 2)
+    dyn(s, 'hero_pastry', m, 160 - m.w // 2 + 1, 112 - m.h + 2)
     # icing bottle in hand, tip at end of drizzle
     bt = topping_tool('icing')
     bt2 = S(bt.w, bt.h); bt2.im = bt.im.rotate(180); bt2.px = bt2.im.load()
-    s.paste(bt2, 156, 36)
+    dyn(s, 'held_tool', bt2, 156, 36)
     # done plate right
     s.ell(272, 112, 26, 4, 'E'); s.ell(272, 111, 25, 3, 'MI')
     for i, it in enumerate([cookie('golden', 'drizzle'), croissant('golden', 'sugar')]):
-        s.paste(it, 252 + i * 22, 110 - it.h)
+        dyn(s, f'plate_{i}', it, 252 + i * 22, 110 - it.h)
     return s
 
 

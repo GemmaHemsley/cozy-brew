@@ -419,7 +419,7 @@ public sealed class BatchBake {                              // Prep: one batch 
 `BakeSlot` is a plain class with public get-only properties in the real code (the sketch above lists fields for brevity). Tests (`Bakery*Tests.cs`) per the WP-K prompt.
 
 ## WP-L: station shell and widgets
-Reads nothing from WP-I (plain values only). `StationLayout` needs `art/stations/stations/layout.json`, which is **not in the pack on main yet** (see docs/reports/WP-H.md): WP-L cannot start until it exists.
+Reads nothing from WP-I (plain values only). `StationLayout` reads `art/stations/stations/layout.json` (added with the v2 art pack).
 ```csharp
 public readonly record struct StationStepScore(string Step, double Score);   // Step = StepId name; WP-M/N convert StepResult to this
 public interface IStationScreen {                                   // scripts/stations/ui/shell/
@@ -446,11 +446,12 @@ public partial class RingTimerView : Control { public void Set(double progress01
 public partial class TraceView : Control { public void SetGhost(IReadOnlyList<Vector2> pts); public void AddPlayerPoint(Vector2 p); public void ClearPlayer(); }
 public partial class KeyChip : Control { public string Text { get; set; } }
 public static class StationArt { public static void RegisterAll(); }   // registers every StationArtKeys.Assets entry with ArtCatalog.Register (ArtEntry file = StationAsset.Path)
-public sealed class StationLayout {
+public sealed class StationLayout {                                 // art/stations/stations/layout.json: {"counter_y":118,"screens":{screen:{part:[x,y,w,h]}},"drizzle_path_muffin":{"relative_to":"top.hero_pastry","points":[...]}}
     public static StationLayout Load(string path = "res://art/stations/stations/layout.json");
-    public Rect2I Part(string screen, string part);                  // throws KeyNotFoundException naming the screen/part
-    public int CounterLine(string screen);
+    public Rect2I Part(string screen, string part);                  // 1x pixel rect on the 320x180 screen; throws KeyNotFoundException naming the screen/part
+    public int CounterLine { get; }                                  // counter_y (one value for all screens)
     public IReadOnlyCollection<string> Screens { get; } public IReadOnlyCollection<string> PartsOf(string screen);
+    public IReadOnlyList<Vector2> DrizzlePathMuffin { get; }         // points relative to the top.hero_pastry rect
 }
 ```
 Input actions added to the input map: `station_hold` (Space, left mouse), `station_left`, `station_right`, `station_up`, `station_down` (arrows and WASD), `station_tab_next` (E), `station_tab_prev` (Q). The Order tab has no station screen: WP-O supplies a simple `OrderTab` panel in `scripts/stations/session/`; WP-L only provides the empty slot. WP-L also owns `scripts/stations/StationArt.cs` (the PHASE2_PROMPTS WP-L prompt omitted it; this contract is authoritative). `Finished` carries `StationStepScore`: WP-M/N convert from `StepResult`, WP-O converts back with `Enum.Parse<StepId>`. Smoke: `scripts/dev/StationShellSmoke.cs` per the prompt.

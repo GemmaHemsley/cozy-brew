@@ -3,14 +3,23 @@
 Same rules as phase one: 1 px = 1 game pixel, 18-colour palette, Espresso outlines.
 Scale by whole numbers with nearest-neighbour filtering only.
 
-- 1x/      every sprite on its own at native size (game-ready)
-- 4x/      the same sprites at 4x for previews and mockups
-- strips/  labelled horizontal strips + manifest.json (cell w/h, padding, labels)
-           to slice into Godot SpriteFrames / AtlasTextures
-- screens/ the five station backgrounds at 320x180 (+ 4x previews)
-- *.py     the generator. Run `python3 build2.py` (needs Pillow) to rebuild everything.
+- 1x/  4x/        every sprite on its own, native size and 4x preview
+                  naming: <group>__<state>.png, e.g. basket__uneven.png, pastries__muffin_golden.png
+- strips/         labelled strips + manifest.json (cell w/h, padding, labels) for slicing
+- screens/        <station>_bg.png      clean backgrounds (no moving parts) at 320x180, + _4x
+                  <station>_mockup.png  the annotated look from the canvas, reference only
+- stations/<station>/*.png   moving parts at the exact size used on that screen
+                  (basket_r30 states, tamper_top_r23, bubble_level, cup fills, cup_top_r34 art,
+                   pitcher_shell_56x72, pour_pitcher, bowl_w104 states, whisk, oven_tray, hero muffin)
+- stations/layout.json       where each moving part sits on each screen ([x, y, w, h] at 1x),
+                  the counter line, and the muffin drizzle path (relative to top.hero_pastry)
+- *.py            the generator. `python3 build2.py` (needs Pillow) rebuilds everything.
 
-Naming: <group>__<state>.png, e.g. basket__uneven.png, pastries__muffin_golden.png
+Drawn in code, not sprites: meters, ring timers, milk level and foam inside the pitcher,
+the poured milk and the drizzle line. The meters strip shows the intended look.
 
-Station screens include the HUD-free art only; meters and panels are separate so
-they can be driven by code (see the Meter / TracePath notes on the canvas).
+Pitcher interior (for milk/foam rects) is the rect (5, 12, 50, 68) inside pitcher_shell_56x72.png;
+the steam wand sits 9 px from the shell's left edge.
+
+Known gap: hero-size (~64 px) art exists only for the muffin. Croissant, cookie and cake use their
+16 px sprites scaled 4x on the topping screen until hero art is drawn.

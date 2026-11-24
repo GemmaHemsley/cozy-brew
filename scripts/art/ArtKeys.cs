@@ -63,13 +63,12 @@ public static class ArtKeys
 /// <summary>
 /// Phase 2 (stations): keys for art/stations/. A separate class on purpose: FoundationSmoke checks that every
 /// <see cref="ArtKeys"/> constant is registered with ArtCatalog at its manifest size, and station art is registered
-/// later by WP-L (StationArt.RegisterAll) from <see cref="Assets"/>. Keys are file stems.
+/// later by WP-L (StationArt.RegisterAll) from <see cref="Assets"/>. Keys are file stems (parts: part_<station>_<stem>).
 /// </summary>
 public static class StationArtKeys
 {
-	// WP-L registers every Assets entry with ArtCatalog.Register at startup (ArtEntry file = path relative to res://art/).
 
-	// bar_tools
+	// 1x bar_tools
 	public const string BarBeans = "bar_tools__beans";
 	public const string BarBubbleLevel = "bar_tools__bubble_level";
 	public const string BarGrinder = "bar_tools__grinder";
@@ -77,7 +76,7 @@ public static class StationArtKeys
 	public const string BarPortafilterFull = "bar_tools__portafilter_full";
 	public const string BarTamper = "bar_tools__tamper";
 
-	// basket
+	// 1x basket
 	public const string BasketChannel = "basket__channel";
 	public const string BasketEmpty = "basket__empty";
 	public const string BasketLoose = "basket__loose";
@@ -85,25 +84,25 @@ public static class StationArtKeys
 	public const string BasketTamped = "basket__tamped";
 	public const string BasketUneven = "basket__uneven";
 
-	// bowl
+	// 1x bowl
 	public const string BowlDry = "bowl__dry";
 	public const string BowlEmpty = "bowl__empty";
 	public const string BowlSmooth = "bowl__smooth";
 	public const string BowlStreaky = "bowl__streaky";
 	public const string BowlTough = "bowl__tough";
 
-	// cup_side
+	// 1x cup_side
 	public const string CupFill0 = "cup_side__fill_0";
 	public const string CupFill1 = "cup_side__fill_1";
 	public const string CupFill2 = "cup_side__fill_2";
 	public const string CupFill3 = "cup_side__fill_3";
 	public const string CupFill4 = "cup_side__fill_4";
 
-	// hero_muffin
+	// 1x hero_muffin
 	public const string HeroMuffinDrizzled = "hero_muffin__drizzled";
 	public const string HeroMuffinPath = "hero_muffin__path";
 
-	// ingredients
+	// 1x ingredients
 	public const string IngredientBerries = "ingredients__berries";
 	public const string IngredientButter = "ingredients__butter";
 	public const string IngredientChoc = "ingredients__choc";
@@ -114,7 +113,7 @@ public static class StationArtKeys
 	public const string IngredientMilk = "ingredients__milk";
 	public const string IngredientSugar = "ingredients__sugar";
 
-	// latte_art
+	// 1x latte_art
 	public const string LatteArtBlob = "latte_art__blob";
 	public const string LatteArtCrema = "latte_art__crema";
 	public const string LatteArtHeart = "latte_art__heart";
@@ -122,14 +121,14 @@ public static class StationArtKeys
 	public const string LatteArtRosetta = "latte_art__rosetta";
 	public const string LatteArtTulip = "latte_art__tulip";
 
-	// meters
+	// 1x meters
 	public const string MeterBar = "meters__meter_bar";
 	public const string Thermometer = "meters__thermometer";
 	public const string MeterTimerQuarter = "meters__timer_25";
 	public const string MeterTimerBurnt = "meters__timer_burnt";
 	public const string MeterTimerGolden = "meters__timer_golden";
 
-	// pastries
+	// 1x pastries
 	public const string PastryCakeBurnt = "pastries__cake_burnt";
 	public const string PastryCakeGolden = "pastries__cake_golden";
 	public const string PastryCakeRaw = "pastries__cake_raw";
@@ -151,14 +150,14 @@ public static class StationArtKeys
 	public const string PastryMuffinTopped = "pastries__muffin_topped";
 	public const string PastryMuffinUnder = "pastries__muffin_under";
 
-	// pitcher
+	// 1x pitcher
 	public const string PitcherBubbly = "pitcher__bubbly";
 	public const string PitcherCold = "pitcher__cold";
 	public const string PitcherScald = "pitcher__scald";
 	public const string PitcherSilky = "pitcher__silky";
 	public const string PitcherSteam = "pitcher__steam";
 
-	// stream
+	// 1x stream
 	public const string StreamBlonde0 = "stream__blonde_0";
 	public const string StreamBlonde1 = "stream__blonde_1";
 	public const string StreamBlonde2 = "stream__blonde_2";
@@ -172,7 +171,7 @@ public static class StationArtKeys
 	public const string StreamTiger2 = "stream__tiger_2";
 	public const string StreamTiger3 = "stream__tiger_3";
 
-	// top_tools
+	// 1x top_tools
 	public const string TopToolBerries = "top_tools__berries";
 	public const string TopToolIcing = "top_tools__icing";
 	public const string TopToolSifter = "top_tools__sifter";
@@ -188,10 +187,48 @@ public static class StationArtKeys
 	public const string StationBgOven = "station_bg_oven";
 	public const string StationBgTop = "station_bg_top";
 
-	// Art the phase-2 prompts assume but the pack does not contain yet (see docs/reports/WP-H.md):
-	// (hero_muffin__plain, pitcher_shell_56x72, cup_top_r34__crema, pour_pitcher, basket_r30__*, tamper_top_r23 and layout.json are all missing.)
 
-	/// <summary>Pitcher interior rectangle (x, y, w, h) and wand x for the 56x72 pitcher shell. The shipped pitcher__*.png sprites are 42x48, so these only apply once a 56x72 shell exists.</summary>
+
+
+
+	// parts (art/stations/stations/<station>/)
+	public const string PartEspressoBasketR30Channel = "part_espresso_basket_r30__channel";
+	public const string PartEspressoBasketR30Empty = "part_espresso_basket_r30__empty";
+	public const string PartEspressoBasketR30Loose = "part_espresso_basket_r30__loose";
+	public const string PartEspressoBasketR30Spent = "part_espresso_basket_r30__spent";
+	public const string PartEspressoBasketR30Tamped = "part_espresso_basket_r30__tamped";
+	public const string PartEspressoBasketR30Uneven = "part_espresso_basket_r30__uneven";
+	public const string PartEspressoBubbleLevel = "part_espresso_bubble_level";
+	public const string PartEspressoCupFill0 = "part_espresso_cup__fill0";
+	public const string PartEspressoCupFill1 = "part_espresso_cup__fill1";
+	public const string PartEspressoCupFill2 = "part_espresso_cup__fill2";
+	public const string PartEspressoCupFill3 = "part_espresso_cup__fill3";
+	public const string PartEspressoCupFill4 = "part_espresso_cup__fill4";
+	public const string PartEspressoPortafilterAtGrinder = "part_espresso_portafilter_at_grinder";
+	public const string PartEspressoPortafilterLocked = "part_espresso_portafilter_locked";
+	public const string PartEspressoShotStream = "part_espresso_shot_stream";
+	public const string PartEspressoTamperTopR23 = "part_espresso_tamper_top_r23";
+	public const string PartMilkCupTopR34Blob = "part_milk_cup_top_r34__blob";
+	public const string PartMilkCupTopR34Crema = "part_milk_cup_top_r34__crema";
+	public const string PartMilkCupTopR34Heart = "part_milk_cup_top_r34__heart";
+	public const string PartMilkCupTopR34None = "part_milk_cup_top_r34__none";
+	public const string PartMilkCupTopR34Rosetta = "part_milk_cup_top_r34__rosetta";
+	public const string PartMilkCupTopR34Tulip = "part_milk_cup_top_r34__tulip";
+	public const string PartMilkPitcherShell56x72 = "part_milk_pitcher_shell_56x72";
+	public const string PartMilkPourPitcher = "part_milk_pour_pitcher";
+	public const string PartMixBowlW104Dry = "part_mix_bowl_w104__dry";
+	public const string PartMixBowlW104Empty = "part_mix_bowl_w104__empty";
+	public const string PartMixBowlW104Smooth = "part_mix_bowl_w104__smooth";
+	public const string PartMixBowlW104Streaky = "part_mix_bowl_w104__streaky";
+	public const string PartMixBowlW104Tough = "part_mix_bowl_w104__tough";
+	public const string PartMixWhisk = "part_mix_whisk";
+	public const string PartOvenOvenTray = "part_oven_oven_tray";
+	public const string PartTopHeldTool = "part_top_held_tool";
+	public const string PartTopHeroMuffinDrizzled = "part_top_hero_muffin__drizzled";
+	public const string PartTopHeroMuffinGuide = "part_top_hero_muffin__guide";
+	public const string PartTopHeroMuffinPlain = "part_top_hero_muffin__plain";
+
+	/// <summary>Pitcher interior rectangle (x, y, w, h) inside part_milk_pitcher_shell_56x72, and the wand x from its left edge.</summary>
 	public const int PitcherShellWidth = 56;
 	public const int PitcherShellHeight = 72;
 	public const int PitcherInteriorX = 5, PitcherInteriorY = 12, PitcherInteriorW = 50, PitcherInteriorH = 68;
@@ -291,10 +328,45 @@ public static class StationArtKeys
 		[TopToolStreusel] = new StationAsset("stations/1x/top_tools__streusel.png", 16, 22),
 		[TopToolTray] = new StationAsset("stations/1x/top_tools__tray.png", 58, 6),
 		[TopToolWhisk] = new StationAsset("stations/1x/top_tools__whisk.png", 10, 26),
-		[StationBgEspresso] = new StationAsset("stations/screens/espresso.png", 320, 180),
-		[StationBgMilk] = new StationAsset("stations/screens/milk.png", 320, 180),
-		[StationBgMix] = new StationAsset("stations/screens/mix.png", 320, 180),
-		[StationBgOven] = new StationAsset("stations/screens/oven.png", 320, 180),
-		[StationBgTop] = new StationAsset("stations/screens/top.png", 320, 180),
+		[StationBgEspresso] = new StationAsset("stations/screens/espresso_bg.png", 320, 180),
+		[StationBgMilk] = new StationAsset("stations/screens/milk_bg.png", 320, 180),
+		[StationBgMix] = new StationAsset("stations/screens/mix_bg.png", 320, 180),
+		[StationBgOven] = new StationAsset("stations/screens/oven_bg.png", 320, 180),
+		[StationBgTop] = new StationAsset("stations/screens/top_bg.png", 320, 180),
+		[PartEspressoBasketR30Channel] = new StationAsset("stations/stations/espresso/basket_r30__channel.png", 62, 62),
+		[PartEspressoBasketR30Empty] = new StationAsset("stations/stations/espresso/basket_r30__empty.png", 62, 62),
+		[PartEspressoBasketR30Loose] = new StationAsset("stations/stations/espresso/basket_r30__loose.png", 62, 62),
+		[PartEspressoBasketR30Spent] = new StationAsset("stations/stations/espresso/basket_r30__spent.png", 62, 62),
+		[PartEspressoBasketR30Tamped] = new StationAsset("stations/stations/espresso/basket_r30__tamped.png", 62, 62),
+		[PartEspressoBasketR30Uneven] = new StationAsset("stations/stations/espresso/basket_r30__uneven.png", 62, 62),
+		[PartEspressoBubbleLevel] = new StationAsset("stations/stations/espresso/bubble_level.png", 20, 20),
+		[PartEspressoCupFill0] = new StationAsset("stations/stations/espresso/cup__fill0.png", 22, 18),
+		[PartEspressoCupFill1] = new StationAsset("stations/stations/espresso/cup__fill1.png", 22, 18),
+		[PartEspressoCupFill2] = new StationAsset("stations/stations/espresso/cup__fill2.png", 22, 18),
+		[PartEspressoCupFill3] = new StationAsset("stations/stations/espresso/cup__fill3.png", 22, 18),
+		[PartEspressoCupFill4] = new StationAsset("stations/stations/espresso/cup__fill4.png", 22, 18),
+		[PartEspressoPortafilterAtGrinder] = new StationAsset("stations/stations/espresso/portafilter_at_grinder.png", 36, 12),
+		[PartEspressoPortafilterLocked] = new StationAsset("stations/stations/espresso/portafilter_locked.png", 36, 12),
+		[PartEspressoShotStream] = new StationAsset("stations/stations/espresso/shot_stream.png", 8, 24),
+		[PartEspressoTamperTopR23] = new StationAsset("stations/stations/espresso/tamper_top_r23.png", 52, 52),
+		[PartMilkCupTopR34Blob] = new StationAsset("stations/stations/milk/cup_top_r34__blob.png", 76, 76),
+		[PartMilkCupTopR34Crema] = new StationAsset("stations/stations/milk/cup_top_r34__crema.png", 76, 76),
+		[PartMilkCupTopR34Heart] = new StationAsset("stations/stations/milk/cup_top_r34__heart.png", 76, 76),
+		[PartMilkCupTopR34None] = new StationAsset("stations/stations/milk/cup_top_r34__none.png", 76, 76),
+		[PartMilkCupTopR34Rosetta] = new StationAsset("stations/stations/milk/cup_top_r34__rosetta.png", 76, 76),
+		[PartMilkCupTopR34Tulip] = new StationAsset("stations/stations/milk/cup_top_r34__tulip.png", 76, 76),
+		[PartMilkPitcherShell56x72] = new StationAsset("stations/stations/milk/pitcher_shell_56x72.png", 70, 84),
+		[PartMilkPourPitcher] = new StationAsset("stations/stations/milk/pour_pitcher.png", 30, 24),
+		[PartMixBowlW104Dry] = new StationAsset("stations/stations/mix/bowl_w104__dry.png", 106, 69),
+		[PartMixBowlW104Empty] = new StationAsset("stations/stations/mix/bowl_w104__empty.png", 106, 69),
+		[PartMixBowlW104Smooth] = new StationAsset("stations/stations/mix/bowl_w104__smooth.png", 106, 69),
+		[PartMixBowlW104Streaky] = new StationAsset("stations/stations/mix/bowl_w104__streaky.png", 106, 69),
+		[PartMixBowlW104Tough] = new StationAsset("stations/stations/mix/bowl_w104__tough.png", 106, 69),
+		[PartMixWhisk] = new StationAsset("stations/stations/mix/whisk.png", 10, 26),
+		[PartOvenOvenTray] = new StationAsset("stations/stations/oven/oven_tray.png", 108, 6),
+		[PartTopHeldTool] = new StationAsset("stations/stations/top/held_tool.png", 16, 22),
+		[PartTopHeroMuffinDrizzled] = new StationAsset("stations/stations/top/hero_muffin__drizzled.png", 70, 66),
+		[PartTopHeroMuffinGuide] = new StationAsset("stations/stations/top/hero_muffin__guide.png", 70, 66),
+		[PartTopHeroMuffinPlain] = new StationAsset("stations/stations/top/hero_muffin__plain.png", 70, 66),
 	};
 }
