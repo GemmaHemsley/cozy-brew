@@ -9,16 +9,19 @@ public sealed class CustomerSpawner
 {
 	public const int BaseCustomers = 8, ExtraPerDay = 2, MaxCustomers = 20;
 	public const double LastArrivalFraction = 0.90;
-	public const double MinGapSeconds = 8;
+	public const double MinGapSeconds = 6;
+	/// <summary>The first customer always arrives this many seconds after opening (capped at 10% of a very short day).</summary>
+	public const double FirstArrivalSeconds = 6;
+	public const double FirstArrivalMaxFraction = 0.10;
 	public const double DrinkWeight = 0.7, PastryBaseWeight = 0.3;
 	public const double SpecialWeight = 2;
 
 	// Wave share of the day's customers and arrival window (fractions of the day).
 	private static readonly (double Share, double From, double To)[] Waves =
 	{
-		(0.40, 0.04, 0.24),
-		(0.35, 0.40, 0.60),
-		(0.25, 0.68, 0.88),
+		(0.40, 0.02, 0.20),
+		(0.35, 0.28, 0.52),
+		(0.25, 0.60, 0.88),
 	};
 
 	private readonly int _seed;
@@ -39,10 +42,14 @@ public sealed class CustomerSpawner
 		{
 			int n = w == Waves.Length - 1 ? total - assigned : (int)Math.Round(total * Waves[w].Share, MidpointRounding.AwayFromZero);
 			assigned += n;
+			// Stratified: the wave window is cut into n equal segments with one jittered arrival in each, so a wave
+			// never leaves a long hole inside itself (plain uniform draws clumped and left minute-long gaps).
 			for (int i = 0; i < n; i++)
-				times.Add((Waves[w].From + rng.NextDouble() * (Waves[w].To - Waves[w].From)) * dayLengthSeconds);
+				times.Add((Waves[w].From + (i + rng.NextDouble()) / n * (Waves[w].To - Waves[w].From)) * dayLengthSeconds);
 		}
 		times.Sort();
+		// WP-G playtest: the first customer must not keep the player waiting. Pin the earliest arrival.
+		if (times.Count > 0) times[0] = Math.Min(FirstArrivalSeconds, dayLengthSeconds * FirstArrivalMaxFraction);
 		SpaceOut(times, dayLengthSeconds * LastArrivalFraction);
 
 		var stock = available.Where(i => i.Kind == ItemKind.Pastry).ToDictionary(i => i.Id, i => plan.GetStock(i.Id));

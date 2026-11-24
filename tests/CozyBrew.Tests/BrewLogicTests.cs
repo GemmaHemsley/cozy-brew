@@ -108,3 +108,33 @@ public class BrewLogicTests
 		Assert.Equal(0.6, TimingBarMath.Combine(new[] { 1.0, 0.5, 0.3 }), 9);
 	}
 }
+
+public class BrewEasingTests
+{
+	[Fact]
+	public void Day_one_is_slower_and_wider_than_day_three_and_original_tuning_is_unchanged()
+	{
+		var hard = TimingBarMath.ConfigFor(BrewStep.Shot, 0.75);
+		var d1 = TimingBarMath.ConfigFor(BrewStep.Shot, 0.75, 1);
+		var d2 = TimingBarMath.ConfigFor(BrewStep.Shot, 0.75, 2);
+		var d3 = TimingBarMath.ConfigFor(BrewStep.Shot, 0.75, 3);
+		Assert.Equal(hard, d3);
+		Assert.True(d1.CyclesPerSecond < d2.CyclesPerSecond && d2.CyclesPerSecond < d3.CyclesPerSecond);
+		Assert.True(d1.PerfectHalfWidth > d2.PerfectHalfWidth && d2.PerfectHalfWidth > d3.PerfectHalfWidth);
+		Assert.Equal(0.455, d1.CyclesPerSecond, 6);
+		Assert.Equal(0.085 + 0.05, d1.PerfectHalfWidth, 6);
+	}
+
+	[Fact]
+	public void Every_step_has_name_and_instruction_that_mention_the_green()
+	{
+		foreach (var step in System.Enum.GetValues<BrewStep>())
+		{
+			Assert.False(string.IsNullOrWhiteSpace(BrewRecipes.NameFor(step)));
+			Assert.Contains("green", BrewRecipes.InstructionFor(step));
+			Assert.InRange(BrewRecipes.InstructionFor(step).Length, 5, 40);
+		}
+		Assert.Contains("Enter", BrewRecipes.KeysText);
+		Assert.Contains("click", BrewRecipes.KeysText, System.StringComparison.OrdinalIgnoreCase);
+	}
+}

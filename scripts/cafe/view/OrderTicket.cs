@@ -1,12 +1,12 @@
 using Godot;
 
 /// <summary>
-/// A small order ticket (panel, 80 px wide): "ORDER #07" + customer name, item icon + item name, progress bar.
+/// A small order ticket (panel, 102 px wide): "#07" + customer name, item icon + item name, progress bar.
 /// Children are built in code on first use, so the scene file is just this script on a Control.
 /// </summary>
 public partial class OrderTicket : Control
 {
-	private const int Width = 80;
+	private const int Width = 102;
 
 	private Label _number;
 	private Label _customer;
@@ -26,8 +26,9 @@ public partial class OrderTicket : Control
 		// PanelContainer + BoxContainers lay their children out automatically (like WPF StackPanel/Grid).
 		var panel = new PanelContainer { CustomMinimumSize = new Vector2(Width, 0), MouseFilter = MouseFilterEnum.Ignore };
 		AddChild(panel);
+		ScreenKit.TightenPanel(panel, 4, 2); // compact: the 12 px text leaves no room for the theme's roomier margins
 		var rows = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
-		rows.AddThemeConstantOverride("separation", 2);
+		rows.AddThemeConstantOverride("separation", 1);
 		panel.AddChild(rows);
 
 		var header = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
@@ -61,13 +62,13 @@ public partial class OrderTicket : Control
 			MouseFilter = MouseFilterEnum.Ignore,
 		};
 		rows.AddChild(_progress);
-		_number.Text = "ORDER #00";
+		_number.Text = "#00";
 	}
 
 	public void SetOrder(MenuItem item, string customerName, int orderNumber)
 	{
 		EnsureBuilt();
-		_number.Text = $"ORDER #{orderNumber:00}";
+		_number.Text = $"#{orderNumber:00}";
 		_customer.Text = customerName ?? "";
 		_item.Text = item.Name;
 		_icon.Texture = ArtCatalog.Get(item.ArtKey);

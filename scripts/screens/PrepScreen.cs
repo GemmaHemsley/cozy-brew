@@ -11,7 +11,9 @@ using Godot;
 public partial class PrepScreen : Control
 {
 	public const double GrindBarQuality = 0.75;  // quality fed to ConfigFor for the grind bar itself (Shot speed 0.7)
-	public const double ResultSeconds = 0.9;     // how long the grind result stays on screen
+	public const double ResultSeconds = 0.9;
+	internal const int LabelWidth = 72;           // width of the row captions ("Grind beans", "Pastry case", "Special")
+	internal const int HintHeight = 37, HintMargin = 2; // bottom hint strip: two 12 px text lines (35 px) + 1 px margins     // how long the grind result stays on screen
 
 	private GameState _gs;
 	private DayPlan _plan;
@@ -28,6 +30,8 @@ public partial class PrepScreen : Control
 	private TimingBar _grindBar;
 	private bool _grindDone;
 	private int _overlayToken;
+	private HintBar _hint;
+	public HintBar Hint => _hint;
 
 	/// <summary>True while the grind overlay is up (the rest of the screen is locked).</summary>
 	public bool GrindOpen => _overlay != null && _overlay.Visible;
@@ -47,35 +51,50 @@ public partial class PrepScreen : Control
 		_specials = _gs.UnlockedItems.ToList();
 
 		ScreenKit.InitRoot(this, Palette.Latte);
-		var stack = ScreenKit.CenteredPanel(this, 3);
+		var stack = ScreenKit.CenteredPanel(this, 2);
+		ScreenKit.TightenPanel(GetNode<PanelContainer>("Center/Panel"), 6, 3);
 		ScreenKit.AddLabel(stack, $"Day {_gs.Day} prep", CafeTheme.HeadingLabel, "Heading");
 
 		// Grind
 		var grindRow = Row(stack);
-		grindRow.AddChild(new Label { Text = "Grind beans", CustomMinimumSize = new Vector2(68, 0) });
-		_grindButton = Track(ScreenKit.AddButton(grindRow, "Grind", StartGrind, 40));
+		grindRow.AddChild(new Label { Text = "Grind beans", CustomMinimumSize = new Vector2(LabelWidth, 0) });
+		_grindButton = Track(ScreenKit.AddButton(grindRow, "Grind", StartGrind, 48));
 		_grindStatus = new Label { Text = $"Default {Percent(_plan.GrindQuality)}", ThemeTypeVariation = CafeTheme.SecondaryLabel };
 		grindRow.AddChild(_grindStatus);
 
-		// Pastry case
+		// Pastry case: a two-column grid so day 5's four pastries still fit under the 12 px text.
 		var caseHead = Row(stack);
-		caseHead.AddChild(new Label { Text = "Pastry case", CustomMinimumSize = new Vector2(68, 0) });
+		caseHead.AddChild(new Label { Text = "Pastry case", CustomMinimumSize = new Vector2(LabelWidth, 0) });
 		_caseLeft = new Label { ThemeTypeVariation = CafeTheme.SecondaryLabel };
 		caseHead.AddChild(_caseLeft);
+		var grid = new GridContainer { Columns = 2, Name = "Pastries" };
+		grid.AddThemeConstantOverride("h_separation", 10);
+		grid.AddThemeConstantOverride("v_separation", 2);
+		stack.AddChild(grid);
 		foreach (var pastry in _gs.UnlockedItems.Where(i => i.Kind == ItemKind.Pastry))
-			AddPastryRow(stack, pastry);
+			AddPastryRow(grid, pastry);
 
 		// Special
 		var specialRow = Row(stack);
-		specialRow.AddChild(new Label { Text = "Special", CustomMinimumSize = new Vector2(68, 0) });
-		Track(ScreenKit.AddButton(specialRow, "<", () => CycleSpecial(-1), 14));
+		specialRow.AddChild(new Label { Text = "Special", CustomMinimumSize = new Vector2(LabelWidth, 0) });
+		Track(ScreenKit.AddButton(specialRow, "<", () => CycleSpecial(-1), 18));
 		_specialIcon = new TextureRect { CustomMinimumSize = new Vector2(16, 16), StretchMode = TextureRect.StretchModeEnum.KeepCentered };
 		specialRow.AddChild(_specialIcon);
-		_specialName = new Label { CustomMinimumSize = new Vector2(52, 0) };
+		_specialName = new Label { CustomMinimumSize = new Vector2(70, 0) };
 		specialRow.AddChild(_specialName);
-		Track(ScreenKit.AddButton(specialRow, ">", () => CycleSpecial(1), 14));
+		Track(ScreenKit.AddButton(specialRow, ">", () => CycleSpecial(1), 18));
 
 		_openButton = Track(ScreenKit.AddButton(stack, "Open shop", OpenShop, 88));
+
+		// Day-1 hint strip along the bottom edge; the centred panel gets the space above it.
+		var hintText = Hints.PrepText(_gs.Day);
+		if (hintText != null)
+		{
+			GetNode<Control>("Center").OffsetBottom = -HintHeight;
+			_hint = new HintBar { Name = "Hint", Position = new Vector2(HintMargin, 180 - HintHeight), CustomMinimumSize = new Vector2(320 - 2 * HintMargin, 0) };
+			AddChild(_hint);
+			_hint.SetText(hintText);
+		}
 
 		BuildOverlay();
 		RefreshCase();
@@ -93,6 +112,12 @@ public partial class PrepScreen : Control
 				GetViewport().SetInputAsHandled();
 			}
 			return; // 'confirm' is handled by the TimingBar itself
+		}
+		if (_hint != null && @event.IsActionPressed("cancel") && !@event.IsEcho())
+		{
+			_hint.Dismiss(); // X / Esc hides the first-day hint
+			GetViewport().SetInputAsHandled();
+			return;
 		}
 		ScreenKit.HandleConfirm(this, @event);
 	}
@@ -139,6 +164,7 @@ public partial class PrepScreen : Control
 		_grindBar = new TimingBar { CustomMinimumSize = new Vector2(TimingBar.BarWidth, 0) };
 		box.AddChild(_grindBar);
 		_grindBar.Stopped += FinishGrind;
+		box.AddChild(new Label { Text = BrewRecipes.KeysText, ThemeTypeVariation = CafeTheme.SecondaryLabel, HorizontalAlignment = HorizontalAlignment.Center });
 		// Mouse-only skip button: no keyboard focus, because Enter on a focused button would fire it as well as
 		// stopping the bar. Keyboard players press X (cancel) to skip.
 		var skip = ScreenKit.AddButton(box, "Skip (X)", SkipGrind, 56);
@@ -152,7 +178,7 @@ public partial class PrepScreen : Control
 		if (_grindDone || GrindOpen) return;
 		SetMainLocked(true);
 		_overlay.Visible = true;
-		_grindBar.Begin("Grind the beans", TimingBarMath.ConfigFor(BrewStep.Shot, GrindBarQuality), new Random());
+		_grindBar.Begin("Grind: stop in the green", TimingBarMath.ConfigFor(BrewStep.Shot, GrindBarQuality, _gs.Day), new Random());
 	}
 
 	/// <summary>Bar stopped: GrindQuality = 0.5 + 0.5 * accuracy. The overlay lingers briefly to show the bar's feedback.</summary>
@@ -200,18 +226,20 @@ public partial class PrepScreen : Control
 
 	private void AddPastryRow(Control parent, MenuItem pastry)
 	{
-		var row = Row(parent);
+		var row = new HBoxContainer();
+		row.AddThemeConstantOverride("separation", 3);
+		parent.AddChild(row);
 		row.AddChild(new TextureRect
 		{
 			Texture = ArtCatalog.Get(pastry.ArtKey),
 			CustomMinimumSize = new Vector2(16, 16),
 			StretchMode = TextureRect.StretchModeEnum.KeepCentered,
 		});
-		row.AddChild(new Label { Text = pastry.Name, CustomMinimumSize = new Vector2(48, 0) });
-		var minus = Track(ScreenKit.AddButton(row, "-", () => AdjustPastry(pastry.Id, -1), 14));
-		var count = new Label { CustomMinimumSize = new Vector2(14, 0), HorizontalAlignment = HorizontalAlignment.Center };
+		row.AddChild(new Label { Text = pastry.Name, CustomMinimumSize = new Vector2(64, 0) });
+		var minus = Track(ScreenKit.AddButton(row, "-", () => AdjustPastry(pastry.Id, -1), 18));
+		var count = new Label { CustomMinimumSize = new Vector2(12, 0), HorizontalAlignment = HorizontalAlignment.Center };
 		row.AddChild(count);
-		var plus = Track(ScreenKit.AddButton(row, "+", () => AdjustPastry(pastry.Id, 1), 14));
+		var plus = Track(ScreenKit.AddButton(row, "+", () => AdjustPastry(pastry.Id, 1), 18));
 		_pastryRows[pastry.Id] = (minus, plus, count);
 	}
 

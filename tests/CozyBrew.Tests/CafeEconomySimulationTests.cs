@@ -63,4 +63,27 @@ public class CafeEconomySimulationTests
 			for (int seed = 1; seed <= 30; seed++)
 				Assert.True(PlayDay(seed, day, 0.4, 0.3) > 0, $"seed {seed} day {day}");
 	}
+
+	/// <summary>WP-G: day-1 brewing is easier (wider zone, slower marker), so real day-1 accuracy rises. Quantify it and pin the ceiling.</summary>
+	[Fact]
+	public void Day1_easing_raises_accuracy_for_a_random_stop_but_the_day1_ceiling_holds()
+	{
+		double Random(int day)
+		{
+			var c = TimingBarMath.ConfigFor(BrewStep.Shot, 0.75, day);
+			double sum = 0; int n = 0;
+			for (double target = TimingBarMath.TargetMin; target <= TimingBarMath.TargetMax; target += 0.01)
+				for (double pos = 0; pos <= 1; pos += 0.01, n++)
+					sum += TimingBarMath.Accuracy(pos, target, c.PerfectHalfWidth, c.ZeroAccuracyDistance);
+			return sum / n;
+		}
+		double d1 = Random(1), d2 = Random(2), d3 = Random(3);
+		_out.WriteLine($"mean accuracy of a uniformly random stop: day 1 {d1:F3}, day 2 {d2:F3}, day 3+ {d3:F3}");
+		Assert.True(d1 > d2 && d2 > d3);
+
+		// The best a day-1 player can do (perfect brews, 0.8 patience left) is the sim's top row: ~49 coins.
+		double ceiling = Average(1, 1.0, 0.8);
+		_out.WriteLine($"day 1 ceiling (accuracy 1.0, patience 0.8): {ceiling:F1} coins");
+		Assert.InRange(ceiling, 30, 55);
+	}
 }

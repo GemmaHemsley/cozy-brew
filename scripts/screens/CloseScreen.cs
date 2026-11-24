@@ -15,13 +15,14 @@ public partial class CloseScreen : Control
 		var summary = gs.LastSummary ?? new DaySummary();
 
 		ScreenKit.InitRoot(this, Palette.DarkRoast);
-		var stack = ScreenKit.CenteredPanel(this, 4);
+		var stack = ScreenKit.CenteredPanel(this, 3);
+		ScreenKit.TightenPanel(GetNode<PanelContainer>("Center/Panel"), 6, 3);
 		ScreenKit.AddLabel(stack, $"Day {gs.Day} complete", CafeTheme.HeadingLabel, "Heading");
 
 		// GridContainer lays children out in columns: label on the left, value on the right.
 		var grid = new GridContainer { Columns = 2, Name = "Results" };
 		grid.AddThemeConstantOverride("h_separation", 12);
-		grid.AddThemeConstantOverride("v_separation", 2);
+		grid.AddThemeConstantOverride("v_separation", 0);
 		stack.AddChild(grid);
 		Line(grid, "Customers served", summary.Served.ToString());
 		Line(grid, "Walked out", summary.WalkedOut.ToString());

@@ -70,5 +70,20 @@ public static class ScreenKit
 		}
 	}
 
+	/// <summary>
+	/// Gives one PanelContainer smaller inner margins than the theme default (6/5) so compact strips fit at 12 px text.
+	/// Godot: GetThemeStylebox looks the style up through the theme; a StyleBox is a shared Resource, so Duplicate it
+	/// before changing it, then attach it with AddThemeStyleboxOverride (affects only this node). Call once the node is in the tree.
+	/// </summary>
+	public static void TightenPanel(PanelContainer panel, int horizontal, int vertical)
+	{
+		if (panel.GetThemeStylebox("panel").Duplicate() is not StyleBox box) return;
+		box.SetContentMargin(Side.Left, horizontal);
+		box.SetContentMargin(Side.Right, horizontal);
+		box.SetContentMargin(Side.Top, vertical);
+		box.SetContentMargin(Side.Bottom, vertical);
+		panel.AddThemeStyleboxOverride("panel", box);
+	}
+
 	public static void GoTo(Screen screen) => SceneRouter.Instance?.GoTo(screen);
 }

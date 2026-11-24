@@ -17,11 +17,14 @@ public partial class BrewPanel : Control
 	[Signal] public delegate void BrewFinishedEventHandler(double accuracy);
 
 	/// <summary>Pause after a step stops so the player can read the feedback text.</summary>
-	public const double StepPauseSeconds = 0.6;
+	public const double StepPauseSeconds = 0.9;
 
 	private PanelContainer _panel;
 	private TextureRect _icon;
 	private Label _name;
+	private ProgressBar _quality;
+	private MenuItem _item;
+	private int _day = TimingBarMath.NoEasingDay;
 	private Label _stepLabel;
 	private TimingBar _bar;
 	private readonly Random _rng = new();
@@ -45,22 +48,40 @@ public partial class BrewPanel : Control
 
 	public override void _Ready()
 	{
-		SetAnchorsPreset(LayoutPreset.FullRect);
+		SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); // anchors AND offsets: anchors alone left the root 0x0 (panel drawn off-screen)
 		MouseFilter = MouseFilterEnum.Ignore;
 		TextureFilter = TextureFilterEnum.Nearest;
 
 		_panel = new PanelContainer();
 		AddChild(_panel);
 
+		var cols = new HBoxContainer();
+		cols.AddThemeConstantOverride("separation", 6);
+		_panel.AddChild(cols);
+
+		// Left: the item being made (16 px art drawn at 2x, whole pixels) with a running quality bar under it.
+		var left = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+		left.AddThemeConstantOverride("separation", 3);
+		cols.AddChild(left);
+		_icon = new TextureRect
+		{
+			CustomMinimumSize = new Vector2(32, 32),
+			ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+			StretchMode = TextureRect.StretchModeEnum.Scale,
+			TextureFilter = TextureFilterEnum.Nearest,
+		};
+		left.AddChild(_icon);
+		_quality = new ProgressBar { ShowPercentage = false, MinValue = 0, MaxValue = 1, Step = 0.01, CustomMinimumSize = new Vector2(32, 6), TooltipText = "Quality so far" };
+		left.AddChild(_quality);
+
+		// Right: step name + "Step 1/2", the bar (with its instruction above and Perfect/Good/Miss below), the keys.
 		var box = new VBoxContainer();
-		box.AddThemeConstantOverride("separation", 4);
-		_panel.AddChild(box);
+		box.AddThemeConstantOverride("separation", 1);
+		cols.AddChild(box);
 
 		var head = new HBoxContainer();
 		head.AddThemeConstantOverride("separation", 4);
 		box.AddChild(head);
-		_icon = new TextureRect { CustomMinimumSize = new Vector2(16, 16), StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered };
-		head.AddChild(_icon);
 		_name = new Label { ThemeTypeVariation = CafeTheme.HeadingLabel, SizeFlagsHorizontal = SizeFlags.ExpandFill };
 		head.AddChild(_name);
 		_stepLabel = new Label { ThemeTypeVariation = CafeTheme.SecondaryLabel };
@@ -70,6 +91,8 @@ public partial class BrewPanel : Control
 		box.AddChild(_bar);
 		_bar.Stopped += OnStepStopped;
 
+		box.AddChild(new Label { Text = BrewRecipes.KeysText, ThemeTypeVariation = CafeTheme.SecondaryLabel, HorizontalAlignment = HorizontalAlignment.Center });
+
 		_panel.Visible = false;
 		_panel.MinimumSizeChanged += Recenter; // fires after Godot recalculates the inner panel's minimum size (end of frame)
 		Resized += Recenter; // Resized is a built-in Control signal; re-centre whenever layout gives us a real size
@@ -77,7 +100,7 @@ public partial class BrewPanel : Control
 		{
 			var item = _pendingItem;
 			_pendingItem = null;
-			Begin(item, _grind);
+			Begin(item, _grind, _day);
 		}
 	}
 
@@ -97,9 +120,11 @@ public partial class BrewPanel : Control
 	}
 
 	/// <summary>Starts brewing <paramref name="item"/>; grindQuality (0.5..1) widens the perfect zone.</summary>
-	public void Begin(MenuItem item, double grindQuality)
+	public void Begin(MenuItem item, double grindQuality, int day = TimingBarMath.NoEasingDay)
 	{
 		_grind = grindQuality;
+		_day = day;
+		_item = item;
 		if (_bar == null) // not in the tree yet: start once _Ready has built the UI
 		{
 			_pendingItem = item;
@@ -125,7 +150,7 @@ public partial class BrewPanel : Control
 		}
 
 		_icon.Texture = ArtCatalog.Get(item.ArtKey);
-		_name.Text = item.Name;
+		_quality.Value = 0;
 		_panel.Visible = true;
 		MouseFilter = MouseFilterEnum.Stop; // modal while brewing
 		StartStep();
@@ -143,19 +168,12 @@ public partial class BrewPanel : Control
 	{
 		var step = _steps[_stepIndex];
 		_stepLabel.Text = $"Step {_stepIndex + 1}/{_steps.Count}";
-		_bar.Begin(LabelFor(step), TimingBarMath.ConfigFor(step, _grind), _rng);
+		_name.Text = $"{_item.Name}: {BrewRecipes.NameFor(step).ToLowerInvariant()}";
+		_bar.Begin(BrewRecipes.InstructionFor(step), TimingBarMath.ConfigFor(step, _grind, _day), _rng);
 		Recenter(); // the step text can change the panel's minimum size
 	}
 
-	public static string LabelFor(BrewStep step) => step switch
-	{
-		BrewStep.Shot => "Pull the shot",
-		BrewStep.Milk => "Steam the milk",
-		BrewStep.Matcha => "Whisk the matcha",
-		BrewStep.Cocoa => "Stir the cocoa",
-		BrewStep.Ice => "Add the ice",
-		_ => "Brew",
-	};
+	public static string LabelFor(BrewStep step) => BrewRecipes.NameFor(step);
 
 	private void OnStepStopped(double accuracy)
 	{
@@ -168,6 +186,7 @@ public partial class BrewPanel : Control
 			_ => SfxId.Click,
 		});
 		_accuracies.Add(accuracy);
+		_quality.Value = TimingBarMath.Combine(_accuracies); // the cup's quality so far, visible next to the bar
 
 		ScheduleAdvance();
 	}
