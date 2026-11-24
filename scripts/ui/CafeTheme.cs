@@ -15,14 +15,15 @@ using Godot;
 public partial class CafeTheme : Theme
 {
 	// Type variation names.
-	public const string HeadingLabel = "HeadingLabel";     // Cherry, bold: customer names, section headings
-	public const string TitleLabel = "TitleLabel";         // Espresso, bold, large
+	public const string HeadingLabel = "HeadingLabel";     // Cherry, regular weight (bold is unreadable at 12 px): customer names, section headings
+	public const string TitleLabel = "TitleLabel";         // Espresso, bold, large (24 px: bold is fine at this size)
 	public const string SecondaryLabel = "SecondaryLabel"; // Walnut: captions, descriptions
 	public const string PatienceBar = "PatienceBar";       // ProgressBar with a Fern fill (default fill is Apricot)
 
-	// Font sizes in game pixels (viewport is 320x180). Check these in-game: Pixelify Sans may not read below ~8.
-	public const int BodySize = 8;
-	public const int TitleSize = 16;
+	// Font sizes in game pixels (viewport is 320x180). The ONE place sizes are defined. Playtest + screenshots (WP-G)
+	// showed Pixelify Sans is only legible at 12 px or more: 8 px turned 'Grind' into 'Crind', 10 px still confused O/C and 6/8.
+	public const int BodySize = 12;
+	public const int TitleSize = 24;
 
 	private const string FontDir = "res://art/fonts/Pixelify_Sans/static/";
 	private const int SliceMargin = 4;
@@ -38,7 +39,7 @@ public partial class CafeTheme : Theme
 
 		BuildLabels(regular, bold);
 		BuildPanel();
-		BuildButton(bold ?? regular);
+		BuildButton(regular);
 		BuildProgressBars();
 	}
 
@@ -58,7 +59,7 @@ public partial class CafeTheme : Theme
 			SetFont("font", "Label", regular);
 		SetFontSize("font_size", "Label", BodySize);
 
-		AddLabelVariation(HeadingLabel, Palette.Cherry, bold, BodySize);
+		AddLabelVariation(HeadingLabel, Palette.Cherry, regular, BodySize); // Regular, not Bold: Bold clogs at 12 px ("Bold" reads "Gold"); Cherry colour is the emphasis
 		AddLabelVariation(TitleLabel, Palette.Espresso, bold, TitleSize);
 		AddLabelVariation(SecondaryLabel, Palette.Walnut, regular, BodySize);
 	}
@@ -93,8 +94,8 @@ public partial class CafeTheme : Theme
 
 		// The pressed sprite draws its face 1 px lower, so push the label down 1 px to match.
 		var pressed = ButtonBox(ArtKeys.UiButtonPressed, Palette.Honey);
-		pressed.SetContentMargin(Side.Top, 3);
-		pressed.SetContentMargin(Side.Bottom, 1);
+		pressed.SetContentMargin(Side.Top, 2);
+		pressed.SetContentMargin(Side.Bottom, 0);
 
 		var disabled = ButtonBox(ArtKeys.UiButton, Palette.Latte);
 		BrightenOrFade(disabled, new Color(1, 1, 1, 0.5f)); // UI kit: locked buttons are 50% opacity
@@ -160,8 +161,8 @@ public partial class CafeTheme : Theme
 		var box = SliceBox(artKey, fallbackFill);
 		box.SetContentMargin(Side.Left, 4);
 		box.SetContentMargin(Side.Right, 4);
-		box.SetContentMargin(Side.Top, 2);
-		box.SetContentMargin(Side.Bottom, 2);
+		box.SetContentMargin(Side.Top, 1);
+		box.SetContentMargin(Side.Bottom, 1);
 		return box;
 	}
 

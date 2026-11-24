@@ -17,15 +17,15 @@ public partial class TimingBar : Control
 	[Signal] public delegate void StoppedEventHandler(double accuracy);
 
 	// Layout, in whole game pixels.
-	public const int BarWidth = 208;
-	public const int LabelHeight = 10;
+	public const int BarWidth = 224;
+	public const int LabelHeight = 15; // one 12 px text line
 	public const int BarHeight = 12;
-	public const int FeedbackHeight = 10;
+	public const int FeedbackHeight = 15;
 	public const int Gap = 2;
 	public const int MarkerWidth = 3;
 
-	/// <summary>How long the "Perfect!/Good/Missed" text stays visible.</summary>
-	public const double FeedbackSeconds = 0.5;
+	/// <summary>How long the "Perfect!/Good/Miss" text stays visible (WP-G: 0.5 -> 0.8 so it can actually be read).</summary>
+	public const double FeedbackSeconds = 0.8;
 	/// <summary>Accuracy at or above this reads as "Perfect!"; at or above GoodAccuracy as "Good".</summary>
 	public const double PerfectAccuracy = 1.0 - 1e-9; // only the drawn green zone (accuracy 1.0) reads as Perfect
 	public const double GoodAccuracy = 0.5;
@@ -42,6 +42,13 @@ public partial class TimingBar : Control
 	private ulong _beginFrame; // input on the frame a run starts is ignored (it is the event that started the brew)
 
 	public bool Running => _running;
+	/// <summary>Speed/zone settings of the current run (read by tests: day 1 must be slower and wider).</summary>
+	public TimingBarConfig Config => _config;
+	/// <summary>The word shown after the last stop ("Perfect!", "Good" or "Miss"); empty before the first stop.</summary>
+	public string LastFeedback { get; private set; } = "";
+
+	public static string FeedbackFor(double accuracy) => accuracy >= PerfectAccuracy ? "Perfect!" : accuracy >= GoodAccuracy ? "Good" : "Miss";
+	public static Color FeedbackColor(double accuracy) => accuracy >= PerfectAccuracy ? Palette.Fern : accuracy >= GoodAccuracy ? Palette.Apricot : Palette.Cherry;
 	/// <summary>Target centre (0..1) of the current run.</summary>
 	public double Target => _target;
 	/// <summary>Marker position (0..1) right now, or where it stopped.</summary>
@@ -62,7 +69,7 @@ public partial class TimingBar : Control
 		{
 			Position = new Vector2(0, LabelHeight + Gap + BarHeight + Gap),
 			Size = new Vector2(BarWidth, FeedbackHeight),
-			ThemeTypeVariation = CafeTheme.SecondaryLabel,
+			ThemeTypeVariation = CafeTheme.HeadingLabel, // bold; the colour is set per result in StopNow
 			HorizontalAlignment = HorizontalAlignment.Center,
 			Text = "",
 		};
@@ -108,7 +115,12 @@ public partial class TimingBar : Control
 		_running = false;
 		double accuracy = TimingBarMath.Accuracy(_stoppedPosition, _target, _config.PerfectHalfWidth, _config.ZeroAccuracyDistance);
 
-		if (_feedback != null) _feedback.Text = accuracy >= PerfectAccuracy ? "Perfect!" : accuracy >= GoodAccuracy ? "Good" : "Missed";
+		LastFeedback = FeedbackFor(accuracy);
+		if (_feedback != null)
+		{
+			_feedback.Text = LastFeedback;
+			_feedback.AddThemeColorOverride("font_color", FeedbackColor(accuracy));
+		}
 		_feedbackLeft = FeedbackSeconds;
 		SetProcess(true);
 		QueueRedraw();

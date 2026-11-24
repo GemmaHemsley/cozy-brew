@@ -24,7 +24,7 @@ Source: claude.ai artifact `c5caf2ef-245d-4fbf-94fe-19b6c661ded4` (8 boards). Bo
 - **Disabled button:** 50% opacity (artifact example "Locked").
 - **Order ticket** (panel, ~80 px wide): header row `ORDER #07` (Walnut) and customer name; item icon + item name (bold) + modifiers line (e.g. "oat milk · extra foam", Walnut); progress bar with Apricot fill.
 - **Stat chip:** coin icon + number; star icon + `4.8` (suggests a star rating exists in the design; not in CLAUDE.md).
-- **Type scale (given at 3x, so game px = value / 3):** Title 40 (~13), Heading 24 (8), Body 18 (6), Caption 14 (~5). **Check legibility:** Pixelify Sans at 6 px and 5 px may be too small to read. Likely need 8 px minimum; test in-engine before committing to the scale.
+- **Type scale (given at 3x, so game px = value / 3):** Title 40 (~13), Heading 24 (8), Body 18 (6), Caption 14 (~5). **Check legibility:** Pixelify Sans at 6 px and 5 px may be too small to read. WP-G tested in-engine: even 8 px is unreadable and 10 px is ambiguous; the game now uses 12 px body / 24 px title (see docs/GAME_RULES.md, Legibility). The panel layouts below are from the 8 px era and were re-laid out in WP-G.
 - Colours: names Cherry, secondary text Walnut, text Espresso, as in CLAUDE.md.
 
 ## Cast and sheets

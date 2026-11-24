@@ -105,7 +105,7 @@ public class WorldSmoke : ISmokeSuite
 		ticket.SetOrder(Menu.Get(ItemId.Latte), "Juniper", 7);
 		ticket.SetProgress(0.5);
 		t.That(ticket.ItemName == Menu.Get(ItemId.Latte).Name && ticket.CustomerName == "Juniper", "OrderTicket.SetOrder shows item and customer name");
-		t.That(ticket.Size.X >= 80 && ticket.Size.X <= 100, $"OrderTicket is about 80 px wide (got {ticket.Size.X})");
+		t.That(ticket.Size.X >= 100 && ticket.Size.X <= 106, $"OrderTicket is about 102 px wide (got {ticket.Size.X})");
 		ticket.QueueFree();
 	}
 

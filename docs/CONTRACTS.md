@@ -158,7 +158,7 @@ public partial class TimingBar : Control {                // scenes/brew/TimingB
 }
 public partial class BrewPanel : Control {                // scenes/brew/BrewPanel.tscn
     [Signal] public delegate void BrewFinishedEventHandler(double accuracy);       // 0..1
-    public void Begin(MenuItem item, double grindQuality);   // runs the recipe's steps in order; zero steps → emits BrewFinished(1.0) next frame
+    public void Begin(MenuItem item, double grindQuality, int day = 3);   // (WP-G: optional day applies first-day easing; 3 = none) runs the recipe's steps in order; zero steps → emits BrewFinished(1.0) next frame
 }
 ```
 Neither view may reference WP-A types; `grindQuality` is a plain double.
@@ -190,7 +190,8 @@ Source: `docs/reports/WP-*.md`. Contract signatures are intact; these are additi
 
 **WP-D**
 - Extras: `TimingBar.StopNow/Cancel/Running/Target/MarkerPosition`; `BrewPanel.StepCount/StepIndex/StepText/Bar/Active`, static `LabelFor`; test hooks `BrewPanel.RunPendingForTests()` and `SkipPauseForTests()`.
-- `BrewPanel` pauses 0.6 s after each step (`StepPauseSeconds`) so feedback is readable; `BrewFinished` fires after the last pause. It is modal while brewing (mouse filter Stop). One `Begin` per run: a second `Begin` supersedes the first, which never emits. Zero steps emit 1.0 deferred. `Begin` before `_Ready` starts once ready.
+- WP-G: `BrewRecipes.NameFor/InstructionFor/KeysText` (text), `TimingBarMath.ConfigFor(step, grind, day)` (easing), `TimingBar.LastFeedback/Config/FeedbackFor`. `CustomerSpawner.FirstArrivalSeconds`. `Hints` (Godot-free onboarding text), `HintBar` (view). Layout at 12 px text: OrderTicket 102 px wide, ticket strip y 42, hint strip y 23 (18 px), HUD margin 2.
+- `BrewPanel` pauses 0.9 s (WP-G; was 0.6) after each step (`StepPauseSeconds`) so feedback is readable; `BrewFinished` fires after the last pause. It is modal while brewing (mouse filter Stop). One `Begin` per run: a second `Begin` supersedes the first, which never emits. Zero steps emit 1.0 deferred. `Begin` before `_Ready` starts once ready.
 - `TimingBarMath.Accuracy` with `zeroDistance <= perfectHalfWidth` is a step function (no divide by zero). "Perfect!" means accuracy at least `1 - 1e-9`. `TimingBar` ignores input on the frame a run begins.
 
 ## WP-E additions (integration)

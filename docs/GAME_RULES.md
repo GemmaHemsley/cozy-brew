@@ -26,8 +26,9 @@ These are **starting values** so work packages aren't blocked. They are tuning k
 
 ## Arrivals (`CustomerSpawner`, seeded `System.Random`, fully deterministic for a seed)
 - Customers per day: `min(8 + 2 × (day − 1), 20)`.
-- Three waves; share of customers 40% / 35% / 25%; arrival windows as a fraction of day length: 0.04–0.24, 0.40–0.60, 0.68–0.88.
-- Arrivals sorted by time with a minimum gap of 8 s. The same regular never arrives twice in a row.
+- Three waves; share of customers 40% / 35% / 25%; arrival windows as a fraction of day length: 0.02–0.20, 0.28–0.52, 0.60–0.88 (WP-G; was 0.04–0.24, 0.40–0.60, 0.68–0.88). Within a wave the arrivals are stratified (one jittered arrival per equal slice of the window) so a wave has no long hole.
+- **First customer:** the earliest arrival is pinned to `CustomerSpawner.FirstArrivalSeconds` = 6 s after opening (capped at 10% of a very short test day). Before: anywhere in 14–86 s.
+- Arrivals sorted by time with a minimum gap of 6 s (was 8 s). The same regular never arrives twice in a row.
 - Mood drawn by the weights above.
 
 ## Orders
@@ -58,6 +59,8 @@ These are **starting values** so work packages aren't blocked. They are tuning k
 - A marker moves back and forth across 0..1 as a triangle wave at `cyclesPerSecond`. The player clicks (or presses `confirm`) to stop it. A target position is chosen randomly in 0.30..0.70.
 - `distance = |marker − target|`. `accuracy = clamp(1 − (distance − perfectHalfWidth) / (0.35 − perfectHalfWidth), 0, 1)`; accuracy is 1.0 inside the perfect zone and 0 at distance ≥ 0.35.
 - Step speeds (cycles/s): Shot 0.7, Milk 0.9, Matcha 0.8, Cocoa 0.8, Ice 1.0.
+- **First-time-player easing (WP-G, `TimingBarMath.SpeedMultiplier/WidthBonus`):** day 1 runs at 65% speed with the perfect half-width +0.05 (Shot 0.7 -> 0.455 cycles/s; half-width 0.085 -> 0.135, i.e. the green zone goes from 17% to 27% of the bar); day 2: 85% and +0.025; day 3 onwards: unchanged. The grind bar follows the same easing.
+- Every brew panel shows the step name, "Stop in the green: ..." (`BrewRecipes.InstructionFor`), the keys (`BrewRecipes.KeysText`), the item art, a running quality bar, and a Perfect/Good/Miss word for `TimingBar.FeedbackSeconds` = 0.8 s (was 0.5); the pause before the next step is 0.9 s (was 0.6).
 - Recipes: Espresso [Shot]; Latte [Shot, Milk]; Matcha [Matcha, Milk]; Cocoa [Cocoa, Milk]; Iced coffee [Shot, Ice, Milk]; pastries [] (no minigame).
 - Final accuracy = mean of step accuracies. There is no failing a brew; a bad one just tips less.
 
@@ -71,5 +74,11 @@ These are **starting values** so work packages aren't blocked. They are tuning k
 ## Win/lose
 There is none. Days continue forever.
 
-## Economy check (WP-F)
-`CafeEconomySimulationTests` plays whole days over the real spawner and `TipCalculator`. No tuning constant was changed. Average coins per day (30 seeds, every customer served; accuracy / patience remaining): 0.7 / 0.6 earns 44, 57, 68, 78, 95 on days 1 to 5. A bad player (0.4 / 0.3) still earns every day (sales are always paid).
+## Legibility (WP-G)
+Body text is 12 px, titles 24 px (`CafeTheme.BodySize/TitleSize`, the only place sizes are defined). Pixelify Sans is illegible at 8 px and still ambiguous at 10 px (screenshots in docs/reports/WP-G.md). Headings use the Regular weight in Cherry: Bold clogs at 12 px. A capital Z is drawn like a 2, so on-screen key hints say Enter (same action) and a lowercase z.
+
+## Day-1 hints (WP-G)
+On day 1 only (`Hints.IsTutorialDay`; there is no save, so first day = `GameState.Day == 1`), Prep and Open show a one-line hint bar (`HintBar`, text from the Godot-free `Hints`). Dismiss with X/Esc (when X has no other use) or a click.
+
+## Economy check (WP-F, unchanged by WP-G)
+`CafeEconomySimulationTests` plays whole days over the real spawner and `TipCalculator`. No tuning constant was changed in WP-F; WP-G's arrival-timing changes leave the numbers identical because earnings depend on who orders what, not when. WP-G also asserts a day-1 ceiling (perfect brews, 0.8 patience: 49.4 coins). Average coins per day (30 seeds, every customer served; accuracy / patience remaining): 0.7 / 0.6 earns 44, 57, 68, 78, 95 on days 1 to 5. A bad player (0.4 / 0.3) still earns every day (sales are always paid).

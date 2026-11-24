@@ -11,6 +11,7 @@ public partial class DialogueBox : Control
 	[Signal] public delegate void StartBrewingPressedEventHandler();
 	[Signal] public delegate void ChatPressedEventHandler();
 
+	private const int TwoLinesHeight = 35; // two 12 px text lines, measured (one line is 16)
 	private PanelContainer _panel;
 	private Label _name;
 	private Label _line;
@@ -34,16 +35,18 @@ public partial class DialogueBox : Control
 		MouseFilter = MouseFilterEnum.Ignore;
 		_panel = new PanelContainer { Position = new Vector2(8, 115), Size = new Vector2(304, 63) };
 		AddChild(_panel);
+		ScreenKit.TightenPanel(_panel, 6, 3); // 12 px text: header 20 + two lines 35 + margins 6 = 61 <= 63
 		var rows = new VBoxContainer();
 		rows.AddThemeConstantOverride("separation", 0); // 0 keeps 2 px of slack inside the 63 px panel
 		_panel.AddChild(rows);
 
+		// Row 1: name, patience bar and the two buttons (12 px text leaves no room for a separate button row).
+		// Row 2: the customer's line, at most two lines.
 		var header = new HBoxContainer();
 		header.AddThemeConstantOverride("separation", 4);
 		rows.AddChild(header);
 		_name = new Label { ThemeTypeVariation = CafeTheme.HeadingLabel, SizeFlagsHorizontal = SizeFlags.ExpandFill };
 		header.AddChild(_name);
-		header.AddChild(new Label { Text = "Patience", ThemeTypeVariation = CafeTheme.SecondaryLabel });
 		_patience = new ProgressBar
 		{
 			ThemeTypeVariation = CafeTheme.PatienceBar,
@@ -52,28 +55,25 @@ public partial class DialogueBox : Control
 			MaxValue = 1,
 			Step = 0.01,
 			Value = 1,
-			CustomMinimumSize = new Vector2(40, 4),
+			CustomMinimumSize = new Vector2(36, 6),
 			SizeFlagsVertical = SizeFlags.ShrinkCenter,
+			TooltipText = "Patience",
 		};
 		header.AddChild(_patience);
+		_brew = MakeButton("Start brewing", () => EmitSignal(SignalName.StartBrewingPressed));
+		_chat = MakeButton("Chat", () => EmitSignal(SignalName.ChatPressed));
+		header.AddChild(_brew);
+		header.AddChild(_chat);
 
 		_line = new Label
 		{
 			AutowrapMode = TextServer.AutowrapMode.WordSmart,
 			SizeFlagsVertical = SizeFlags.ExpandFill,
-			CustomMinimumSize = new Vector2(0, 20),
+			CustomMinimumSize = new Vector2(0, TwoLinesHeight),
 			MaxLinesVisible = 2, // a longer line is cut with "..." so the panel can never grow past the screen bottom
 			TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
 		};
 		rows.AddChild(_line);
-
-		var buttons = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.End };
-		buttons.AddThemeConstantOverride("separation", 4);
-		rows.AddChild(buttons);
-		_brew = MakeButton("Start brewing", () => EmitSignal(SignalName.StartBrewingPressed));
-		_chat = MakeButton("Chat", () => EmitSignal(SignalName.ChatPressed));
-		buttons.AddChild(_brew);
-		buttons.AddChild(_chat);
 
 		Visible = false;
 	}

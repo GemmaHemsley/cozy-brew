@@ -54,7 +54,48 @@ public class CafeSpawnerTests
 				for (int i = 0; i < s.Count; i++)
 				{
 					Assert.InRange(s[i].TimeSeconds, 0, Day * 0.9 + 1e-9);
-					if (i > 0) Assert.True(s[i].TimeSeconds - s[i - 1].TimeSeconds >= 8 - 1e-9, $"seed {seed} day {day} gap at {i}");
+					if (i > 0) Assert.True(s[i].TimeSeconds - s[i - 1].TimeSeconds >= CustomerSpawner.MinGapSeconds - 1e-9, $"seed {seed} day {day} gap at {i}");
+				}
+			}
+	}
+
+	[Fact]
+	public void First_customer_arrives_at_the_fixed_offset_for_every_seed_and_day()
+	{
+		for (int seed = 0; seed < 200; seed++)
+			foreach (int day in new[] { 1, 2, 5, 12 })
+				Assert.Equal(CustomerSpawner.FirstArrivalSeconds, Build(seed, day)[0].TimeSeconds);
+		Assert.InRange(CustomerSpawner.FirstArrivalSeconds, 5, 8);
+	}
+
+	[Fact]
+	public void Early_day_is_not_sparse_second_customer_comes_soon_and_gaps_stay_short()
+	{
+		for (int seed = 0; seed < 200; seed++)
+		{
+			var s = Build(seed, 1);
+			Assert.True(s[1].TimeSeconds <= 55, $"seed {seed}: second customer at {s[1].TimeSeconds:F1}");
+			double longest = 0;
+			for (int i = 1; i < s.Count; i++) longest = System.Math.Max(longest, s[i].TimeSeconds - s[i - 1].TimeSeconds);
+			Assert.True(longest <= 115, $"seed {seed}: longest idle gap {longest:F1}");
+		}
+	}
+
+	[Theory]
+	[InlineData(12)]
+	[InlineData(30)]
+	public void Short_days_are_sorted_non_negative_pinned_and_inside_the_open_window(double len)
+	{
+		for (int seed = 0; seed < 100; seed++)
+			foreach (int day in new[] { 1, 5, 12 })
+			{
+				var s = Build(seed, day, len: len);
+				double first = System.Math.Min(CustomerSpawner.FirstArrivalSeconds, len * CustomerSpawner.FirstArrivalMaxFraction);
+				Assert.Equal(first, s[0].TimeSeconds, 6);
+				for (int i = 0; i < s.Count; i++)
+				{
+					Assert.InRange(s[i].TimeSeconds, first - 1e-9, len * 0.9 + 1e-9);
+					if (i > 0) Assert.True(s[i].TimeSeconds >= s[i - 1].TimeSeconds - 1e-9, $"len {len} seed {seed} day {day} order at {i}");
 				}
 			}
 	}

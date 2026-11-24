@@ -38,6 +38,20 @@ public static class TimingBarMath
 	public static double PerfectHalfWidth(double grindQuality) =>
 		PerfectHalfWidthBase + PerfectHalfWidthPerGrind * grindQuality;
 
+	// First-time-player easing (WP-G playtest: "just trying to hit a green area?" was too hard to hit on day 1).
+	// Day 1: markers move at 65% speed and the perfect zone is 0.05 wider on each side; day 2: 85% / +0.025.
+	// From day 3 the original tuning applies. Day 99 (the default) means "no easing".
+	public const int NoEasingDay = 3;
+
+	public static double SpeedMultiplier(int day) => day <= 1 ? 0.65 : day == 2 ? 0.85 : 1.0;
+	public static double WidthBonus(int day) => day <= 1 ? 0.05 : day == 2 ? 0.025 : 0.0;
+
+	public static TimingBarConfig ConfigFor(BrewStep step, double grindQuality, int day)
+	{
+		var c = ConfigFor(step, grindQuality);
+		return c with { CyclesPerSecond = c.CyclesPerSecond * SpeedMultiplier(day), PerfectHalfWidth = c.PerfectHalfWidth + WidthBonus(day) };
+	}
+
 	public static TimingBarConfig ConfigFor(BrewStep step, double grindQuality)
 	{
 		double speed = step switch

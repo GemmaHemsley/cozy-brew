@@ -21,9 +21,10 @@ public partial class CafeScreen : Control
 	public const double LeaveSeconds = 1.0;
 	public const double LingerSeconds = 6.0;     // how long a served customer stays open to a chat
 	public const double ChatLineSeconds = 3.0;   // how long the small-talk line stays up
-	internal const int TicketWidth = 86;          // OrderTicket content width (kept, see docs/CONTRACTS.md)
-	internal const int TicketGap = 4;
-	internal const int TicketTop = 28;            // below the HUD panels (they end at y=26)
+	internal const int TicketWidth = 102;         // OrderTicket panel width (3 x 102 + 2 x 3 = 312 fits 320)
+	internal const int TicketGap = 3;
+	internal const int HintMargin = 2, HintTop = 23, HintHeight = 18; // first-day hint strip, between the HUD (ends y=23) and the tickets
+	internal const int TicketTop = 42;            // below the hint strip; tickets are ~41 px tall so they end above the customers' patience bars (y 86)
 	internal const int MaxTickets = 3;
 
 	private enum VisitState { Arriving, Waiting, Ordering, Brewing, Served, Leaving }
@@ -65,6 +66,8 @@ public partial class CafeScreen : Control
 	private Control _ticketHost;
 	private DialogueBox _dialogue;
 	private BrewPanel _brew;
+	private HintBar _hint;
+	private OpenHintStep _hintStep = (OpenHintStep)(-1);
 	private Polygon2D _marker;
 	private Visit _dialogueOwner;
 	private Visit _focus;
@@ -72,6 +75,8 @@ public partial class CafeScreen : Control
 
 	// ---- public surface for the smoke suite (documented test hooks) ----
 	public DialogueBox Dialogue => _dialogue;
+	public HintBar Hint => _hint;
+	public OpenHintStep HintStep => _hintStep;
 	public BrewPanel ActiveBrew => _brew;
 	public CafeRoom Room => _room;
 	public DaySummary Summary => _summary;
@@ -127,6 +132,10 @@ public partial class CafeScreen : Control
 		_ui.SetAnchorsPreset(LayoutPreset.FullRect);
 		layer.AddChild(_ui);
 
+		// First-day walkthrough strip (text comes from the Godot-free Hints class; the bar is just a view).
+		_hint = new HintBar { Name = "Hint", Position = new Vector2(HintMargin, HintTop), CustomMinimumSize = new Vector2(320 - 2 * HintMargin, HintHeight) };
+		_ui.AddChild(_hint);
+
 		_ticketHost = new Control { Name = "Tickets", MouseFilter = MouseFilterEnum.Ignore, Position = new Vector2(4, TicketTop) };
 		_ui.AddChild(_ticketHost);
 
@@ -178,10 +187,23 @@ public partial class CafeScreen : Control
 		}
 
 		UpdateFocus();
+		UpdateHint();
 
 		bool timeUp = _gs.ClockSeconds >= _gs.DayLengthSeconds;
 		if (timeUp && _nextArrival >= _schedule.Count && _atDoor.Count == 0 && _visits.Count == 0)
 			FinishDay();
+	}
+
+	/// <summary>Derives the walkthrough step from the state machine (nothing is stored) and shows it when it changes.</summary>
+	private void UpdateHint()
+	{
+		bool waiting = false;
+		foreach (var v in _visits) if (v.State == VisitState.Waiting) { waiting = true; break; }
+		var step = Hints.OpenStep(_gs.Day, _brew != null, _dialogueOwner is { State: VisitState.Ordering },
+			_dialogueOwner is { State: VisitState.Served }, waiting, _summary.Served);
+		if (step == _hintStep) return;
+		_hintStep = step;
+		_hint.SetText(Hints.OpenText(step));
 	}
 
 	// ---------------------------------------------------------------- spawning and arrival
@@ -212,7 +234,7 @@ public partial class CafeScreen : Control
 		v.Patience = new PatienceMeter(PatienceMeter.TotalSeconds(v.Arrival.Customer, v.Arrival.Mood));
 		v.Node.SetPatience(1);
 		v.Node.ShowPatience(true);
-		v.Node.ShowName(true);
+		// (No in-world name label: at 12 px it collides with the order tickets; the ticket and dialogue show the name.)
 	}
 
 	private void OnLeft(Visit v)
@@ -321,7 +343,7 @@ public partial class CafeScreen : Control
 		_brew = GD.Load<PackedScene>("res://scenes/brew/BrewPanel.tscn").Instantiate<BrewPanel>();
 		_brew.BrewFinished += accuracy => OnBrewFinished(v, accuracy);
 		_ui.AddChild(_brew);
-		_brew.Begin(v.Item, _plan.GrindQuality);
+		_brew.Begin(v.Item, _plan.GrindQuality, _gs.Day);
 	}
 
 	private void OnBrewFinished(Visit v, double accuracy)
@@ -445,6 +467,11 @@ public partial class CafeScreen : Control
 		else if (@event.IsActionPressed("cancel") && _dialogueOwner != null)
 		{
 			DismissDialogue();
+			GetViewport().SetInputAsHandled();
+		}
+		else if (@event.IsActionPressed("cancel") && _hint.Showing && !@event.IsEcho())
+		{
+			_hint.Dismiss(); // X / Esc with nothing else to cancel hides the hint
 			GetViewport().SetInputAsHandled();
 		}
 		else if (@event.IsActionPressed("confirm") && !@event.IsEcho())

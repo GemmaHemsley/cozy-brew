@@ -6,7 +6,8 @@ using Godot;
 /// </summary>
 public partial class Hud : CanvasLayer
 {
-	internal const int Margin = 5;
+	internal const int Margin = 2;
+	private HBoxContainer _bar;
 	private Label _coins;
 	private Label _clock;
 	private Timer _clockTimer;
@@ -16,14 +17,17 @@ public partial class Hud : CanvasLayer
 
 	public override void _Ready()
 	{
-		var left = MakePanel("CoinPanel", ArtKeys.IconCoin, out _coins);
-		left.Position = new Vector2(Margin, Margin);
-
-		var right = MakePanel("ClockPanel", ArtKeys.IconClock, out _clock);
-		right.SetAnchorsPreset(Control.LayoutPreset.TopRight);
-		right.GrowHorizontal = Control.GrowDirection.Begin; // panel grows leftwards so its right edge stays pinned
-		right.OffsetRight = -Margin;
-		right.OffsetTop = Margin;
+		// One full-width row pinned to the top edge (anchors: the row stretches across the screen, with 2 px margins):
+		// coins on the left, an expanding spacer, the clock on the right. Containers do the measuring, so 12 px text can't overlap.
+		_bar = new HBoxContainer { Name = "Bar", MouseFilter = Control.MouseFilterEnum.Ignore };
+		_bar.SetAnchorsPreset(Control.LayoutPreset.TopWide);
+		_bar.OffsetLeft = Margin;
+		_bar.OffsetRight = -Margin;
+		_bar.OffsetTop = Margin;
+		AddChild(_bar);
+		MakePanel("CoinPanel", ArtKeys.IconCoin, out _coins);
+		_bar.AddChild(new Control { Name = "Spacer", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
+		MakePanel("ClockPanel", ArtKeys.IconClock, out _clock);
 
 		Refresh();
 
@@ -67,8 +71,9 @@ public partial class Hud : CanvasLayer
 
 	private PanelContainer MakePanel(string name, string iconKey, out Label label)
 	{
-		var panel = new PanelContainer { Name = name };
-		AddChild(panel);
+		var panel = new PanelContainer { Name = name, MouseFilter = Control.MouseFilterEnum.Ignore };
+		_bar.AddChild(panel);
+		ScreenKit.TightenPanel(panel, 6, 2); // needs the theme, so this panel must be in the tree first (it is, just above)
 		var row = new HBoxContainer { Name = "Row" };
 		row.AddThemeConstantOverride("separation", 3);
 		panel.AddChild(row);
