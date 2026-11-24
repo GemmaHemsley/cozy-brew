@@ -25,7 +25,7 @@ public sealed class TampModel
 
 	public TampModel(Difficulty d, Random rng)
 	{
-		_rng = rng;
+		_rng = rng ?? throw new ArgumentNullException(nameof(rng));
 		_band = d.Apply(StepId.Tamp, new Band(TampBandMin, TampBandMax));
 		RingRadius = d.ScaleRadius(StepId.Tamp, TampRingRadiusPx);
 		_heading = rng.NextDouble() * 2 * Math.PI;

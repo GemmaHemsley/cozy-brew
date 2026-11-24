@@ -67,6 +67,14 @@ public class CoffeeEspressoModelsTests
 		Assert.Equal(TampQuality.Channel, t.Quality);
 		Assert.True(r.Score < 40);
 	}
+	[Fact] public void Tamp_quality_boundaries()
+	{
+		Assert.Equal(TampQuality.Tamped, TampModel.QualityOf(70));
+		Assert.Equal(TampQuality.Uneven, TampModel.QualityOf(69.99));
+		Assert.Equal(TampQuality.Uneven, TampModel.QualityOf(40));
+		Assert.Equal(TampQuality.Channel, TampModel.QualityOf(39.99));
+	}
+	[Fact] public void Tamp_null_rng_throws() => Assert.Throws<ArgumentNullException>(() => new TampModel(D, null!));
 	[Fact] public void Tamp_same_seed_same_wobble_different_seed_differs()
 	{
 		Pt Run(int seed) { var t = new TampModel(D, new Random(seed)); t.Hold(); for (int i = 0; i < 100; i++) t.Tick(0.02); return t.Bubble; }
@@ -125,6 +133,24 @@ public class CoffeeEspressoModelsTests
 		for (int i = 0; i < 100; i++) { s.Tick(0.01); if (s.Stage == StreamStage.Blonde && s.Elapsed < s.TigerEnd) sawBlonde = true; }
 		Assert.True(sawBlonde);
 		Assert.False(Shot().Flickering);
+	}
+	[Fact] public void Shot_flicker_is_one_frame_in_four_and_stream_frame_cycles()
+	{
+		var s = Shot(18, TampQuality.Channel); s.Start();
+		Run(s, 12.01);
+		int blonde = 0, total = 0, last = -1;
+		var seen = new System.Collections.Generic.HashSet<int>();
+		for (int i = 0; i < 800; i++)   // 8 s = 64 frames at 8 fps, still inside the tiger window
+		{
+			s.Tick(0.01);
+			seen.Add(s.StreamFrame);
+			Assert.InRange(s.StreamFrame, 0, ShotModel.StreamFrameCount - 1);
+			if (s.StreamFrame != last) { last = s.StreamFrame; total++; if (s.Stage == StreamStage.Blonde) blonde++; }
+		}
+		Assert.Equal(ShotModel.StreamFrameCount, seen.Count);
+		Assert.InRange((double)blonde / total, 0.23, 0.27);
+		var clean = Shot(); clean.Start(); Run(clean, 13);
+		for (int i = 0; i < 100; i++) { clean.Tick(0.01); Assert.Equal(StreamStage.Tiger, clean.Stage); }
 	}
 	[Fact] public void Shot_stopping_in_window_is_100_before_tiger_is_0()
 	{

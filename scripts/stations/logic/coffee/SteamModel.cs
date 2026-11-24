@@ -29,7 +29,8 @@ public sealed class SteamModel
 	};
 
 	private readonly Band _foamBand;
-	private bool _holding, _bubbly;
+	private bool _holding;
+	private double _bubblyFoamCm;   // foam made while the wand was below BubblyDepth
 
 	public SteamModel(Difficulty d, ItemId drink, bool extraFoam)
 	{
@@ -49,16 +50,20 @@ public sealed class SteamModel
 	public bool Holding => _holding;
 	public Band TempBand { get; }
 
-	/// <summary>Scald above 75 C; Bubbly once any foam was made too close to the surface; Stretch while
+	/// <summary>Share (0..1) of all foam made while the wand was below BubblyDepth.</summary>
+	public double BubblyFraction => FoamCm > 0 ? Math.Min(1, _bubblyFoamCm / FoamCm) : 0;
+
+	/// <summary>Scald above 75 C; Bubbly only while holding with the wand currently below BubblyDepth; Stretch while
 	/// holding in the foam zone; Cold below the green temperature band; otherwise Silky.</summary>
 	public SteamState State
 	{
 		get
 		{
 			if (TempC > SteamScaldC) return SteamState.Scald;
-			if (_bubbly) return SteamState.Bubbly;
+			if (_holding && Depth < BubblyDepth) return SteamState.Bubbly;
 			if (_holding && Depth < StretchDepth) return SteamState.Stretch;
 			if (TempC < TempBand.Min) return SteamState.Cold;
+			if (FoamCm <= 0) return SteamState.Cold;   // no foam yet: nothing silky to show
 			return SteamState.Silky;
 		}
 	}
@@ -73,17 +78,18 @@ public sealed class SteamModel
 		TempC = Math.Min(SteamMaxTempC, TempC + SteamTempRate * dt);
 		if (Depth < StretchDepth)
 		{
-			FoamCm += StretchFoamCmPerSecond * dt;
-			if (Depth < BubblyDepth) _bubbly = true;
+			var made = StretchFoamCmPerSecond * dt;
+			FoamCm += made;
+			if (Depth < BubblyDepth) _bubblyFoamCm += made;
 		}
 	}
 
-	/// <summary>Releases and scores: 50% temperature, 50% foam (foam score halved when Bubbly).</summary>
+	/// <summary>Releases and scores: 50% temperature, 50% foam (foam score reduced in proportion to the share of foam made while Bubbly; all-bubbly halves it).</summary>
 	public StepResult Finish()
 	{
 		_holding = false;
 		var temp = Meter.ScoreOf(TempC, TempBand, SteamTempFalloff);
-		var foam = Meter.ScoreOf(FoamCm, _foamBand, FoamFalloffCm) * (_bubbly ? BubblyFoamFactor : 1);
+		var foam = Meter.ScoreOf(FoamCm, _foamBand, FoamFalloffCm) * (1 - (1 - BubblyFoamFactor) * BubblyFraction);
 		return StepResult.Of(StepId.Steam, SteamTempWeight * temp + SteamFoamWeight * foam);
 	}
 }

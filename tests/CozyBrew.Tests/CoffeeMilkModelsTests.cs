@@ -55,8 +55,31 @@ public class CoffeeMilkModelsTests
 	{
 		Assert.Equal(100, Perfect(false).Finish().Score, 6);
 		var b = Perfect(true);
-		Assert.Equal(SteamState.Bubbly, b.State);
+		Assert.Equal(1.0, b.BubblyFraction, 6);
 		Assert.Equal(75, b.Finish().Score, 6);   // 50 temp + 50 foam x 0.5
+	}
+	[Fact] public void Steam_state_is_bubbly_only_while_currently_too_shallow()
+	{
+		var s = new SteamModel(D, ItemId.Latte, false); s.Hold(); s.SetDepth(0.02); s.Tick(0.1);
+		Assert.Equal(SteamState.Bubbly, s.State);
+		s.SetDepth(0.1);
+		Assert.Equal(SteamState.Stretch, s.State);
+		s.Release();
+		Assert.NotEqual(SteamState.Bubbly, s.State);
+		Assert.Equal(SteamState.Cold, new SteamModel(D, ItemId.Latte, false).State);   // zero foam, not Silky
+	}
+	[Fact] public void Steam_single_frame_dip_costs_almost_nothing()
+	{
+		var s = new SteamModel(D, ItemId.Latte, false); s.Hold();
+		s.SetDepth(0.1);
+		while (s.FoamCm < 0.5) s.Tick(0.01);
+		s.SetDepth(0.04); s.Tick(0.01);          // one brief dip
+		s.SetDepth(0.1);
+		while (s.FoamCm < 1.0) s.Tick(0.01);
+		s.SetDepth(0.6);
+		while (s.TempC < 60) s.Tick(0.01);
+		Assert.True(s.BubblyFraction < 0.01);
+		Assert.True(s.Finish().Score > 99);
 	}
 	[Fact] public void Steam_cold_flat_milk_scores_low()
 	{
@@ -129,9 +152,13 @@ public class CoffeeMilkModelsTests
 	}
 	[Fact] public void Pour_radii_scale_with_difficulty()
 	{
+		static double Score(Difficulty d)
+		{
+			var p = new PourModel(d, PourPattern.Blob);
+			foreach (var g in p.Ghost) p.Pour(new Pt(g.X + 0.15, g.Y), 0.02);   // 0.15 off: past 0.12 hit, inside 0.24
+			return p.Finish().Score;
+		}
 		var relaxed = new Difficulty(1, Array.Empty<StationUpgrade>(), true);
-		var p = new PourModel(relaxed, PourPattern.Blob);
-		p.Pour(new Pt(0.4, 0.4), 0.1);    // beyond 0.12 of any blob point at 1x, within 0.24 at 2x? just must not crash
-		Assert.InRange(p.Finish().Score, 0, 100);
+		Assert.True(Score(relaxed) > Score(D));
 	}
 }

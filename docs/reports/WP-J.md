@@ -33,3 +33,16 @@ None.
 
 ## Ideas for later
 Pour ghosts could be authored art-driven; a `Tamp` auto-centre assist for Relaxed mode; expose a `Stage` without flicker for the cup sprite.
+
+## Review fixes
+
+All 3 Should-fix findings and two nits addressed. Build 0 warnings/0 errors; `dotnet test` 221 passed (was 216); headless smoke `SMOKE OK (248 checks)`.
+
+1. **SteamModel Bubbly** (`scripts/stations/logic/coffee/SteamModel.cs`): the permanent latch is gone. The model tracks foam made while depth < 0.05 and exposes `BubblyFraction` (bubbly foam / total foam). Foam score = foam x (1 - 0.5 x fraction), so an all-bubbly run still halves it (test kept, now also asserts fraction 1.0) and a one-frame dip scores > 99 (new test). `State` is Bubbly only while holding with the wand currently below `BubblyDepth`. Zero foam now reports Cold instead of Silky.
+2. **Pour_radii_scale_with_difficulty** now scores the same trace (ghost offset 0.15, between hit 0.12 and relaxed hit 0.24) under Default and Relaxed and asserts Relaxed is higher, so removing `ScaleRadius` fails it.
+3. **Espresso tests**: `QualityOf` at 70/69.99 and 40/39.99; flicker ratio over 64 stream frames is within 0.23..0.27 (1 in 4); `StreamFrame` stays in 0..3 and visits all four frames; a non-Channel shot never shows Blonde while in the tiger window.
+4. **Nit**: `TampModel` ctor throws `ArgumentNullException` for null rng (tested). `CoffeeOrderRun` is unchanged, since the Tamp model is built there only when the Tamp step starts; Submit left as is.
+
+Remark (not changed): with Relaxed (x2) the ring radius is 7 px, larger than the 4.5 px level half-size, so the bubble can never leave the ring and level score is always 100. This is accepted as intended for Relaxed mode.
+
+Needs from other packages: the steam screen should read `State` for the bubbly visual (it is now transient) and may show `BubblyFraction`.
