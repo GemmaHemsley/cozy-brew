@@ -80,15 +80,30 @@ public partial class Customer : Node2D
 		_name.Visible = visible;
 	}
 
+	/// <summary>
+	/// Slides to <paramref name="target"/> and emits Arrived once, when the slide completes.
+	/// Rules (same for Leave/Left): a new WalkTo/Leave call supersedes any slide in progress, and the superseded
+	/// slide emits NOTHING; so each call emits its signal at most once, and exactly once unless it is superseded or
+	/// the node leaves the tree first. Treat Left as terminal. If the node is not in the tree yet, it snaps to the
+	/// target immediately and the signal is emitted deferred (end of the current frame), so connect handlers first.
+	/// </summary>
 	public void WalkTo(Vector2 target, double seconds) => Slide(target, seconds, SignalName.Arrived);
 
-	/// <summary>Slides to the exit and emits Left. Does not free the node; the owner decides.</summary>
+	/// <summary>Slides to the exit and emits Left (see <see cref="WalkTo"/> for the rules). Does not free the node; the owner decides.</summary>
 	public void Leave(Vector2 exit, double seconds) => Slide(exit, seconds, SignalName.Left);
 
 	private void Slide(Vector2 target, double seconds, StringName doneSignal)
 	{
 		EnsureBuilt();
-		_tween?.Kill();
+		_tween?.Kill(); // superseded slide: killed tweens never run their callback, so no signal
+		_tween = null;
+		if (!IsInsideTree())
+		{
+			// CreateTween() needs the node in the tree, so snap and report completion deferred.
+			Position = target.Round();
+			CallDeferred(GodotObject.MethodName.EmitSignal, doneSignal);
+			return;
+		}
 		Vector2 from = Position;
 		_tween = CreateTween();
 		// TweenMethod calls our lambda each step with the interpolated value; rounding keeps whole-pixel positions.

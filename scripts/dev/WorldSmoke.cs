@@ -37,18 +37,60 @@ public class WorldSmoke : ISmokeSuite
 		t.Root.AddChild(customer);
 		customer.Setup(ArtKeys.CustFox, "Juniper");
 		customer.SetPatience(0.5);
-		bool arrived = false, left = false;
-		customer.Arrived += () => arrived = true;
-		customer.Left += () => left = true;
+		int arrivedCount = 0, leftCount = 0;
+		customer.Arrived += () => arrivedCount++;
+		customer.Left += () => leftCount++;
 		customer.WalkTo(new Vector2(50.4f, 60.6f), 0.05);
 		Finish(customer);
-		t.That(arrived, "Customer.WalkTo emits Arrived");
+		t.That(arrivedCount == 1, $"Customer.WalkTo emits Arrived exactly once (got {arrivedCount})");
 		t.That(customer.Position == new Vector2(50, 61), "Customer ends on a whole-pixel position");
 		customer.Leave(new Vector2(-16, 61), 0.05);
 		Finish(customer);
-		t.That(left, "Customer.Leave emits Left");
+		t.That(leftCount == 1, $"Customer.Leave emits Left exactly once (got {leftCount})");
 		t.That(GodotObject.IsInstanceValid(customer), "Leave does not free the customer");
+		Finish(customer); // stepping a finished tween again must not re-emit
+		t.That(arrivedCount == 1 && leftCount == 1, "no duplicate emissions after completion");
+
+		// Superseded slide: WalkTo then Leave emits only Left; a double WalkTo emits Arrived once.
+		arrivedCount = leftCount = 0;
+		customer.WalkTo(new Vector2(10, 10), 0.5);
+		customer.Leave(new Vector2(-16, 10), 0.5);
+		Finish(customer);
+		t.That(arrivedCount == 0 && leftCount == 1, $"WalkTo superseded by Leave: Left once, no Arrived ({arrivedCount}/{leftCount})");
+		arrivedCount = leftCount = 0;
+		customer.WalkTo(new Vector2(10, 10), 0.5);
+		customer.WalkTo(new Vector2(20, 20), 0.5);
+		Finish(customer);
+		t.That(arrivedCount == 1 && customer.Position == new Vector2(20, 20), "double WalkTo: Arrived once, at the second target");
+
+		// Removed from the tree mid-slide: tween killed, nothing emitted.
+		arrivedCount = 0;
+		customer.WalkTo(new Vector2(99, 99), 0.5);
+		var inFlight = customer.ActiveTween;
+		t.Root.RemoveChild(customer);
+		t.That(!inFlight.IsValid() && arrivedCount == 0, "leaving the tree kills the tween without emitting");
 		customer.QueueFree();
+
+		// Slide before the node is in the tree: no exception, snaps to target.
+		var early = GD.Load<PackedScene>("res://scenes/actors/Customer.tscn").Instantiate<Customer>();
+		early.Setup(ArtKeys.CustSage, "Sage");
+		early.WalkTo(new Vector2(33, 44), 1.0);
+		t.That(early.Position == new Vector2(33, 44), "WalkTo before entering the tree snaps to the target without throwing");
+		early.Free();
+
+		// BlinkTimer (Godot-free, but the test project cannot link scripts/cafe/view, so it is covered here)
+		var blink = new BlinkTimer(new System.Random(1));
+		bool blinkedEarly = false;
+		for (int i = 0; i < 29; i++) { blink.Update(0.1); blinkedEarly |= blink.Blinking; }
+		t.That(!blinkedEarly, "BlinkTimer: no blink before 3 s");
+		bool sawBlink = false;
+		for (int i = 0; i < 21; i++) { blink.Update(0.1); sawBlink |= blink.Blinking; }
+		t.That(sawBlink, "BlinkTimer: blinks by 5 s");
+		var b2 = new BlinkTimer(new System.Random(2));
+		t.That(b2.Update(100) && b2.Blinking, "BlinkTimer: Update returns true on change; huge delta toggles once");
+		t.That(!b2.Update(BlinkTimer.BlinkSeconds / 2) && b2.Blinking, "BlinkTimer: Update returns false when state unchanged");
+		t.That(b2.Update(BlinkTimer.BlinkSeconds) && !b2.Blinking, "BlinkTimer: blink lasts about 0.12 s");
+		t.That(!b2.Update(BlinkTimer.MinInterval - 0.1) && !b2.Blinking, "BlinkTimer: next blink waits at least 3 s");
 
 		// DialogueBox
 		var box = GD.Load<PackedScene>("res://scenes/ui/DialogueBox.tscn").Instantiate<DialogueBox>();
@@ -59,6 +101,13 @@ public class WorldSmoke : ISmokeSuite
 		t.That(box.BrewEnabled && !box.ChatEnabled, "SetButtons(true,false) disables Chat only");
 		box.SetButtons(false, true);
 		t.That(!box.BrewEnabled && box.ChatEnabled, "SetButtons(false,true) disables Start brewing only");
+		box.SetButtons(true, true);
+		t.Root.GetViewport().GuiGetFocusOwner()?.ReleaseFocus();
+		box.Show("Sage", "Again");
+		t.That(t.Root.GetViewport().GuiGetFocusOwner() is Button, "Show() focuses a button when none has focus (any call order)");
+		var focused = t.Root.GetViewport().GuiGetFocusOwner();
+		box.SetButtons(true, true);
+		t.That(t.Root.GetViewport().GuiGetFocusOwner() == focused, "SetButtons does not steal focus from the current button");
 		box.Hide();
 		box.SetButtons(false, false);
 		t.That(!box.Visible, "Hide hides; both-false with no line stays hidden");

@@ -37,3 +37,11 @@ Reusable, rules-free views: CafeRoom, Barista, Biscuit, Customer, OrderTicket, D
 
 ## Ideas for later
 - Door sprite/bell, seated customer poses, walk cycle, cat wandering, name tags on hover.
+
+## Review round 1
+All four Should-fix items and the trivial nits are addressed. Build 0 warnings; dotnet test 14 passed; smoke `SMOKE OK (46 checks)`.
+1. DialogueBox focus: `Show()` and `SetButtons()` both call `EnsureFocus()`, which focuses the first enabled button only if none of ours currently has (enabled) focus, so call order no longer matters and focus is not stolen while arrowing. Smoke covers both.
+2. Customer before the tree: `WalkTo`/`Leave` now snap to the target and emit the signal deferred (connect handlers first). Covered by smoke.
+3. Superseded slides: documented on `WalkTo`. A new call supersedes the running slide and the superseded one emits nothing; each call emits at most once (exactly once unless superseded or removed from the tree); treat `Left` as terminal. Smoke now has counters for single emission, WalkTo-then-Leave, double WalkTo, and removal mid-walk (tween killed, no signal).
+4. BlinkTimer tests: the test project's csproj and `tests/` are not in the WP-C ownership table, and `scripts/cafe/logic` belongs to WP-A, so I could not add xUnit tests. They are covered in WorldSmoke instead (no blink before 3 s, blink by 5 s, 0.12 s duration, large delta toggles once, Update return value). Request for the integrator: link `scripts/cafe/view/BlinkTimer.cs` in the test csproj and port these checks to xUnit if wanted.
+Nits: comment explaining why Z is matched by key; dialogue line capped at 2 lines with trailing ellipsis (`MaxLinesVisible`), so the panel cannot grow off screen; .uid files committed. Left as is: `ActiveTween` getter (test hook), ticket width 86 px, `ShowName`.

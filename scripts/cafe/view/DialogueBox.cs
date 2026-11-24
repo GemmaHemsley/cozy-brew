@@ -62,6 +62,8 @@ public partial class DialogueBox : Control
 			AutowrapMode = TextServer.AutowrapMode.WordSmart,
 			SizeFlagsVertical = SizeFlags.ExpandFill,
 			CustomMinimumSize = new Vector2(0, 20),
+			MaxLinesVisible = 2, // a longer line is cut with "..." so the panel can never grow past the screen bottom
+			TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
 		};
 		rows.AddChild(_line);
 
@@ -95,6 +97,7 @@ public partial class DialogueBox : Control
 		_line.Text = line ?? "";
 		_hasLine = !string.IsNullOrEmpty(line);
 		Visible = true;
+		EnsureFocus();
 	}
 
 	public void SetPatience(double fraction01)
@@ -114,7 +117,7 @@ public partial class DialogueBox : Control
 		if (!startBrewing && !chat && !_hasLine)
 			Visible = false;
 		else if (Visible)
-			GrabFirstFocus();
+			EnsureFocus();
 	}
 
 	public new void Hide()
@@ -126,16 +129,20 @@ public partial class DialogueBox : Control
 		if (focused == _brew || focused == _chat) focused.ReleaseFocus();
 	}
 
-	private void GrabFirstFocus()
+	/// <summary>Gives focus to the first enabled button, but only if no button of ours has it (never steals it mid-navigation).</summary>
+	private void EnsureFocus()
 	{
-		if (!IsInsideTree()) return;
+		if (!IsInsideTree() || !Visible) return;
+		var owner = GetViewport().GuiGetFocusOwner();
+		if ((owner == _brew && !_brew.Disabled) || (owner == _chat && !_chat.Disabled)) return;
 		if (!_brew.Disabled) _brew.GrabFocus();
 		else if (!_chat.Disabled) _chat.GrabFocus();
 	}
 
 	public override void _Input(InputEvent @event)
 	{
-		// Enter/Space are covered by Godot's ui_accept; add Z (the project's "confirm" key) for the focused button.
+		// Enter/Space are covered by Godot's ui_accept. Z is matched by key, not by the "confirm" action, because
+		// confirm also contains Enter and using it would fire the button twice. If the Z binding changes, update this.
 		if (!Visible || @event is not InputEventKey { Pressed: true, Echo: false, PhysicalKeycode: Key.Z }) return;
 		if (GetViewport().GuiGetFocusOwner() is Button b && (b == _brew || b == _chat) && !b.Disabled)
 		{
