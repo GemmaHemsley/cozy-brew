@@ -1,57 +1,46 @@
-# WP-E review (branch wp-e vs integration)
+# WP-E review, round 2 (branch wp-e, commit d53ff5a, base integration)
 
 ## Verdict: APPROVE
 
-Blockers 0, Should fix 3, Nit 6.
+Blockers 0, Should fix 0, Nit 3 (carried over or minor).
 
-Verified: `dotnet build` 0 warnings / 0 errors, `dotnet test` 97 passed, headless smoke `SMOKE OK (128 checks)`.
+Verified: `dotnet build` 0 warnings / 0 errors; `dotnet test` 97 passed; headless smoke `SMOKE OK (156 checks)`. The Prep day-5 info line prints `(188, 166)`. Worktree clean after the run.
 
-## What I checked
-- The CafeScreen state machine, path by path: Arriving, Waiting, Ordering, Brewing, Served, Chat, Leaving.
-  - Slots are released only in `OnLeft` (CafeScreen.cs:215), and `Left` fires once per Leave. `BeginLeave` is guarded by `State == Leaving` (:224). `CounterSlots.Release` is idempotent anyway. No leak and no double release found.
-  - Walkout while Ordering closes the dialogue first (:225), then goes to Leaving.
-  - Walkout while Brewing frees the BrewPanel and the ticket (:226, :230). A late `BrewFinished` is ignored by the state guard (:321).
-  - Door queue: a queued customer has no patience until it gets a slot. Every present customer either is served (then lingers 6 s), walks out, or leaves, so the day cannot hang.
-  - `FinishDay` runs once (`_finished`, :147/:452). `LastSummary` and `NewUnlocksTomorrow` are set before `NavigateHook`/GoTo (:456-458). `AdvanceDay` runs only in `CloseScreen.NextDay`, after the summary is rendered.
-- Money:
-  - `AddCoins(tip.Total)` is always at least the item price, so it is positive. `RecordServed(tip)` uses the same `TipResult`, so DaySummary totals equal coins gained (also asserted in LoopSmoke).
-  - `TipCalculator` is unchanged and matches GAME_RULES: 0.5/0.5 quality, 0.75 factor, half away from zero, +1 special.
-  - `IsSpecial` is passed (:335).
-  - Pastry stock uses `TryTakePastry`. Chat gives one point per visit (`Chatted` flag, :356).
-- Signals and cleanup: CafeScreen connects no GameState or autoload signals. The lambdas on Customer, BrewPanel and DialogueBox live and die with the screen's own children. Customer and BrewPanel kill their own tweens and timers in `_ExitTree`. PrepScreen's timer is token-guarded (:162-166).
-- Double-press during a fade: `ScreenKit.AddButton` rejects presses while `IsTransitioning` (ScreenKit.cs:48), and `HandleConfirm` does too (:64). `NextDay` therefore cannot run `AdvanceDay` twice. CafeScreen input also returns during a transition (:423).
-- Z handling: DialogueBox handles Z itself for its buttons (DialogueBox.cs:142-152) and marks the event handled, so there is no double fire. PrepScreen, CloseScreen and CafeScreen forward Z through `ScreenKit.HandleConfirm`. Prep's grind overlay lets TimingBar take Z.
-- Godot 4 API only. Whole-pixel positions (tickets, marker `.Round()`, slots). Colours come from `Palette`. No debug prints. No `using Godot` in Godot-free folders.
-- Ownership: only owned files plus the tests csproj and `docs/CONTRACTS.md` changed. Nothing outside the owned set. The report's "Touched outside my files: None" is accurate.
+## Round 1 findings: resolved or not
+
+| Finding | Status |
+|---|---|
+| Should 1: LoopSmoke lacks risky paths | Resolved. `CheckPaths` asserts concrete state, not just "no crash" (see below). |
+| Should 2: day-5 Prep layout unverified | Resolved. `PrepScreen.PanelMinimumSize` (PrepScreen.cs:40-41) is the combined min size of `Center/Panel`, so it includes the panel stylebox. 188x166 gives about 7 px margin top and bottom, and the panel is centred. Smoke asserts size <= 320x180, whole pixels, and that every child fits. Not eyeballed, but the number is real. |
+| Should 3: `.uid` files missing | Resolved. `LoopSmoke.cs.uid` and `BlinkTimerTests.cs.uid` are committed. |
+| Nit 1: per-frame allocations | Resolved (see loop analysis below). |
+| Nit 2: mouse coordinate space | Resolved (see below). |
+| Nit 4: public `NavigateHook` | Resolved. It is now `internal` (CafeScreen.cs:47). LoopSmoke is in the same assembly (the Godot C# project), so it compiles, as the build confirms. |
+| Nit 3: hard-coded Biscuit and ticket positions | Not fixed (accepted, still a nit). |
+| Nit 5: no focusable control while the grind overlay is open | Not fixed (accepted; Z/X work). |
+| Nit 6: stale docs and WorldSmoke duplicates | Not fixed (docs-keeper). |
+
+## Checks on the fixes
+
+- **`ClickAtGlobal`** (CafeScreen.cs:248-249): `_room.ToLocal(globalPoint)` uses the room's full global transform, so offset and scale are handled. `ClickAt` compares against `v.Node.Position`, which is room-local, so the spaces now match. The real input path uses it (CafeScreen.cs:438, `ClickAtGlobal(GetGlobalMousePosition())`). The smoke test clicks with the room at (20,10) and scale 2, and asserts that empty space (1,1) hits nothing.
+  - `GetGlobalMousePosition()` on a Control is in viewport/canvas coordinates, which is correct under `viewport` stretch mode. The room is a child of the screen in the default canvas.
+- **Tick loop** (CafeScreen.cs:155-160): reverse index loop with a bounds guard. Behaviour is the same as before. Nothing is removed inside the loop: removal happens only in `OnLeft`, driven by the tween's `Left` signal, never from `Walkout` or `BeginLeave` in Tick. Visits are only appended by `SpawnVisit`, before the loop. The only observable difference is iteration order (highest index first), which does not matter because visits are independent. The guard is redundant but harmless.
+- **`UpdateFocus`**: the leftmost waiting customer is picked by lowest `Slot`, identical to the earlier `OrderBy(Slot).First`. It only recomputes when focus is invalid. `Waiting()` is still used by `MoveFocus`, which is event-driven, so it is fine.
+- **New smoke cases assert real outcomes.**
+  - Switching customers mid-order: the dialogue name changes, ticket count is 2, brew enabled.
+  - Switching to another customer while one is Served: `VisitCount` drops by one (the served customer left).
+  - X on Served: the dialogue is hidden, `VisitCount` falls and `Served == 2`.
+  - Mid-brew walkout: asserts `ActiveBrew == null`, `IsQueuedForDeletion`, `WalkedOut` increased, tickets 0, dialogue hidden, all visits gone, and a queued customer takes a freed slot.
+  - Out of stock: stock is zeroed after the schedule is built; asserts a walkout, no modal, and stock still 0.
+  - Day end: with customers present after time is up, `Finished` is false and nav count is 0; afterwards nav count is exactly 1 and Served + WalkedOut equals the schedule.
 
 ## Blocker
 None.
 
 ## Should fix
-
-1. **LoopSmoke does not cover the risky paths the prompt calls out** (`scripts/dev/LoopSmoke.cs`).
-   - Not exercised: patience hitting zero mid-brew, clicking a different customer while one is Ordering or Served (CafeScreen.cs:265-269), X on a Served customer (only the dismiss helper is used), the out-of-stock pastry safety net (:301-305), and several customers present at day end.
-   - Failure scenario: a regression in `BeginLeave`'s `FreeBrew` or `CloseDialogue` ordering leaves a ghost BrewPanel or a stuck `_brewing`. The panel is modal (Stop filter), so the player can never click again, and smoke still passes.
-   - Add scripted cases for walkout mid-brew (assert `ActiveBrew == null`, `TicketCount == 0`, `WalkedOut` +1), and for switching customers mid-conversation.
-
-2. **Prep layout on day 5 is unverified** (PrepScreen.cs:47-75).
-   - With 4 pastry rows the stack is about 9 rows, about 155 px of content plus panel margins in a 180 px screen, so it is very tight. The report admits it was not checked visually.
-   - Failure scenario: "Open shop" is clipped or overlaps the panel edge on day 5, and the player cannot start the day by mouse.
-   - Playtest day 5, or assert the panel's `Size.Y <= 180` in the smoke suite.
-
-3. **`.uid` files for the new scripts are not committed** (`scripts/dev/LoopSmoke.cs`, `tests/.../BlinkTimerTests.cs`).
-   - Every other script has a committed `.uid`. Without one, Godot generates a different uid on each fresh checkout or import and the repo shows churn.
-   - Run an editor import and commit them. The report itself hedges "if present".
+None.
 
 ## Nit
-1. CafeScreen.cs:154 and :396 allocate a list every frame (`_visits.ToList()` and the LINQ in `Waiting()` from `UpdateFocus`). Fine at 3 slots, but it is per-frame garbage.
-2. CafeScreen.cs:251 compares `GetGlobalMousePosition()` against room-local positions. This is correct only while CafeRoom sits at the origin. Use `_room.GetLocalMousePosition()`.
-3. CafeScreen.cs:106 hard-codes Biscuit's position (280,101), and `:128` hard-codes the ticket host (4,24). Move them to named constants or CafeRoom.
-4. CafeScreen.cs:47 exposes `NavigateHook` as a public mutable field, a test seam in production code. It is documented, but a property or an internal visibility would be tidier.
-5. While the Prep grind overlay is open, no control is focusable (PrepScreen.cs:139-142, :193). It is keyboard-playable through Z/X, but it technically breaks "never without a focusable control". If the overlay has no focusable control, Tab or arrows do nothing.
-6. `WorldSmoke` still duplicates the BlinkTimer checks (noted in the report), and the ARCHITECTURE/README status docs are stale. Both are for docs-keeper.
-
-## Notes (not defects)
-- Behaviour decisions match the prompt and GAME_RULES: the clock keeps running while brewing, and a customer who runs out of patience mid-brew loses the brew.
-- `GameState.Instance` is dereferenced without a null guard (CafeScreen.cs:84, PrepScreen.cs:42). That is safe because it is an autoload.
-- CafeScreen has no `_ExitTree`. That is fine because nothing global is connected, but if the scene were ever freed mid-day the GameState clock would keep running.
+1. The out-of-stock case is a loose loop (up to 8 rounds), and `WalkedOutCount >= 1` would also be satisfied by a patience walkout. It is deterministic (seeded) and passes now, but it is slightly fragile if the spawner weights change.
+2. Round 1 nits 3, 5 and 6 remain: hard-coded Biscuit/ticket positions, no focusable control while the grind overlay is open, stale docs and duplicate WorldSmoke checks.
+3. The Prep day-5 fit is verified by minimum size only. A quick visual check on day 5 is still worthwhile at playtest.
