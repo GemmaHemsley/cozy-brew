@@ -19,6 +19,7 @@ config/icon="res://icon.svg"
 
 GameState="*res://scripts/core/GameState.cs"
 AudioHooks="*res://scripts/core/AudioHooks.cs"
+SceneRouter="*res://scripts/core/SceneRouter.cs"
 
 [display]
 
