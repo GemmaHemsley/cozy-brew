@@ -397,7 +397,7 @@ public sealed class ToppingModel {
     public IReadOnlyList<Pt> Ghost { get; }                  // Drizzle: normalised 0..1; empty otherwise
     public void DrizzleSample(Pt p);                         // Drizzle
     public void DustAdd(double dt); public double Coverage { get; }   // Dust (hover coverage)
-    public IReadOnlyList<Pt> Spots { get; } public void Click(Pt p);   // Place. Pt is normalised 0..1 over the pastry sprite; hit radius PlaceHitRadius 0.15 (about 4 px on the 16 px sprite); Streusel 5 spots, Berries 6
+    public IReadOnlyList<Pt> Spots { get; } public void Click(Pt p);   // Place. Pt is normalised 0..1 over the pastry sprite; hit radius PlaceHitRadius 0.25 (about 4 px on the 16 px sprite); Streusel 5 spots, Berries 6
     public StepResult Finish();
 }
 public sealed class BakeryOrderRun {
