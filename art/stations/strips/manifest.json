@@ -1,0 +1,209 @@
+{
+ "basket": {
+  "file": "strips/basket.png",
+  "w": 260,
+  "h": 40,
+  "cw": 40,
+  "ch": 40,
+  "pad": 4,
+  "cols": 6,
+  "labels": [
+   "empty",
+   "loose",
+   "tamped",
+   "uneven",
+   "channel",
+   "spent"
+  ]
+ },
+ "bar_tools": {
+  "file": "strips/bar_tools.png",
+  "w": 236,
+  "h": 50,
+  "cw": 36,
+  "ch": 50,
+  "pad": 4,
+  "cols": 6,
+  "labels": [
+   "grinder",
+   "portafilter",
+   "portafilter full",
+   "tamper",
+   "bubble level",
+   "beans"
+  ]
+ },
+ "stream": {
+  "file": "strips/stream.png",
+  "w": 129,
+  "h": 24,
+  "cw": 8,
+  "ch": 24,
+  "pad": 3,
+  "cols": 12,
+  "labels": [
+   "dark 0",
+   "dark 1",
+   "dark 2",
+   "dark 3",
+   "tiger 0",
+   "tiger 1",
+   "tiger 2",
+   "tiger 3",
+   "blonde 0",
+   "blonde 1",
+   "blonde 2",
+   "blonde 3"
+  ]
+ },
+ "cup_side": {
+  "file": "strips/cup_side.png",
+  "w": 126,
+  "h": 18,
+  "cw": 22,
+  "ch": 18,
+  "pad": 4,
+  "cols": 5,
+  "labels": [
+   "fill 0",
+   "fill 1",
+   "fill 2",
+   "fill 3",
+   "fill 4"
+  ]
+ },
+ "latte_art": {
+  "file": "strips/latte_art.png",
+  "w": 248,
+  "h": 38,
+  "cw": 38,
+  "ch": 38,
+  "pad": 4,
+  "cols": 6,
+  "labels": [
+   "none",
+   "crema",
+   "blob",
+   "heart",
+   "tulip",
+   "rosetta"
+  ]
+ },
+ "pitcher": {
+  "file": "strips/pitcher.png",
+  "w": 226,
+  "h": 48,
+  "cw": 42,
+  "ch": 48,
+  "pad": 4,
+  "cols": 5,
+  "labels": [
+   "cold",
+   "steam",
+   "silky",
+   "bubbly",
+   "scald"
+  ]
+ },
+ "meters": {
+  "file": "strips/meters.png",
+  "w": 336,
+  "h": 68,
+  "cw": 64,
+  "ch": 68,
+  "pad": 4,
+  "cols": 5,
+  "labels": [
+   "thermometer",
+   "meter bar",
+   "timer 25%",
+   "timer golden",
+   "timer burnt"
+  ]
+ },
+ "pastries": {
+  "file": "strips/pastries.png",
+  "w": 106,
+  "h": 76,
+  "cw": 18,
+  "ch": 16,
+  "pad": 4,
+  "cols": 5,
+  "labels": [
+   "croissant raw",
+   "croissant under",
+   "croissant golden",
+   "croissant burnt",
+   "croissant topped",
+   "muffin raw",
+   "muffin under",
+   "muffin golden",
+   "muffin burnt",
+   "muffin topped",
+   "cookie raw",
+   "cookie under",
+   "cookie golden",
+   "cookie burnt",
+   "cookie topped",
+   "cake raw",
+   "cake under",
+   "cake golden",
+   "cake burnt",
+   "cake topped"
+  ]
+ },
+ "ingredients": {
+  "file": "strips/ingredients.png",
+  "w": 158,
+  "h": 14,
+  "cw": 14,
+  "ch": 14,
+  "pad": 4,
+  "cols": 9,
+  "labels": [
+   "flour",
+   "sugar",
+   "egg",
+   "butter",
+   "milk",
+   "berries",
+   "choc",
+   "cinnamon",
+   "honey"
+  ]
+ },
+ "bowl": {
+  "file": "strips/bowl.png",
+  "w": 226,
+  "h": 28,
+  "cw": 42,
+  "ch": 28,
+  "pad": 4,
+  "cols": 5,
+  "labels": [
+   "empty",
+   "dry",
+   "streaky",
+   "smooth",
+   "tough"
+  ]
+ },
+ "top_tools": {
+  "file": "strips/top_tools.png",
+  "w": 430,
+  "h": 26,
+  "cw": 58,
+  "ch": 26,
+  "pad": 4,
+  "cols": 7,
+  "labels": [
+   "icing",
+   "sifter",
+   "sprinkles",
+   "berries",
+   "streusel",
+   "whisk",
+   "tray"
+  ]
+ }
+}
