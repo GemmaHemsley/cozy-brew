@@ -13,19 +13,22 @@ Godot terms used here, for a C# developer: a **scene** (`.tscn`) is a saved tree
 | WP-B screen shell (`SceneRouter`, Title/Prep/Open/Close stubs, HUD) | **Done** (merged into `integration`) |
 | WP-C café world views (room, barista, cat, customer, ticket, dialogue box) | **Done** (merged into `integration`) |
 | WP-D brew (timing bar, brew panel, recipes) | **Done** (merged into `integration`) |
-| WP-E integration (the real loop, Prep, Close) | To do |
+| WP-E integration (the real loop, Prep, Close) | **Done** (merged into `integration`) |
 | WP-F tuning and polish | To do |
 
-Verified on `integration` after merging A-D: `dotnet test` 93 passed; headless smoke `SMOKE OK (96 checks)`. No visual (windowed) check has been done yet; layouts are unverified by eye.
+Verified on `integration` after merging A-E: `dotnet test` 97 passed; headless smoke `SMOKE OK (156 checks)`. No visual (windowed) check has been done yet; layouts are unverified by eye.
 
-### Carry-over notes for WP-E
-1. WP-E owns `tests/CozyBrew.Tests/CozyBrew.Tests.csproj`: link `scripts/cafe/view/BlinkTimer.cs` (Godot-free) and port the BlinkTimer checks from `scripts/dev/WorldSmoke.cs` to xUnit.
-2. `Customer.WalkTo`/`Leave` called before the node is in the tree snap to the target and emit `Arrived`/`Left` deferred (connect handlers first). This path is covered only by the synchronous smoke suite and is unproven in a running game; verify when spawning customers.
-3. Any screen with buttons must forward Z from `_UnhandledInput` via `ScreenKit.HandleConfirm` (Z is not bound to `ui_accept`). It also ignores presses while `SceneRouter.IsTransitioning`.
-4. `DialogueBox` must be added to a `CanvasLayer` or `Control`; it positions itself at (8,118) in its parent's coordinates. Actors (`Customer`, `Barista`, `Biscuit`) should be children of `CafeRoom` so they y-sort.
-5. `OrderTicket` is 86 px wide (content minimum), not the 80 px in `art/DESIGN_REFERENCE.md`; accept or tighten.
-6. `BrewPanel` is modal while brewing (mouse filter Stop); it dims nothing and the caller should free it after `BrewFinished`. Prep grinding suggestion: `Begin("Grind the beans", TimingBarMath.ConfigFor(BrewStep.Shot, 0.75), rng)`; GAME_RULES gives no grind speed.
-7. Record `GameState.LastSummary` and fill `NewUnlocksTomorrow` before `AdvanceDay()` (which resets it); call `Plan.TryTakePastry` when serving a pastry.
+### Resolved in WP-E / still open
+Resolved:
+- `BlinkTimer.cs` is linked into the xUnit project (4 tests in `BlinkTimerTests.cs`); the duplicate checks in `WorldSmoke` remain, harmless.
+- The deferred-emit path of `Customer.WalkTo`/`Leave` (called before the node is in the tree) is not used by the game: customers are added to the tree before `WalkTo`. It stays covered by the smoke suite only.
+- Screens forward Z through `ScreenKit.HandleConfirm`; `GameState.LastSummary` and `NewUnlocksTomorrow` are filled before `AdvanceDay()`; pastries use `Plan.TryTakePastry`; the grind bar uses the Shot step config (0.7 cycles/s).
+
+Still open:
+- The day-5 Prep layout (4 pastry rows) fits 320x180 by minimum size only (188 x 166, `PrepScreen.PanelMinimumSize`); it needs a visual check.
+- Biscuit and ticket-strip positions are hard-coded in `CafeScreen`.
+- `OrderTicket` is 86 px wide, not the 80 px in `art/DESIGN_REFERENCE.md`; accept or tighten.
+- `BrewPanel` dims nothing; the grind overlay has no focusable control (keyboard works via Z/X); no hover highlight on customers.
 
 ## Autoloads (registered in project.godot)
 | Name | Job |

@@ -39,7 +39,8 @@ These are **starting values** so work packages aren't blocked. They are tuning k
 ## Counter and patience
 - 3 counter slots (`CounterSlots`). A customer who arrives with no free slot waits at the door until one frees; patience starts when they reach a slot.
 - Patience seconds = `max(20, 60 × moodMultiplier × customerMultiplier)`. It drains in real time while waiting, ordering and brewing; it stops when served.
-- Patience reaching 0 → the customer leaves (`WalkedOut`): no sale, no tip, nothing else lost.
+- Patience reaching 0 → the customer leaves (`WalkedOut`): no sale, no tip, nothing else lost. Implemented: this also applies mid-brew (the brew is cancelled and the panel freed).
+- Implemented (WP-E): customers are created only when a counter slot is free (the door queue is a data queue, not on screen); the clock keeps running while brewing; only one conversation (order dialogue) is open at a time, and opening another puts an unfinished order back to waiting.
 
 ## Money (`TipCalculator`)
 - `Sale` = item price (always paid on serving).
@@ -49,7 +50,7 @@ These are **starting values** so work packages aren't blocked. They are tuning k
 - Starting coins 0. No spending in the MVP (shop is later).
 
 ## Prep
-- **Grind beans:** one `TimingBar`; `GrindQuality = 0.5 + 0.5 × accuracy` (0.5–1.0). Skipping uses 0.75. It widens the perfect zone of every brew step that day: `perfectHalfWidth = 0.04 + 0.06 × GrindQuality`.
+- **Grind beans:** one `TimingBar`; `GrindQuality = 0.5 + 0.5 × accuracy` (0.5–1.0). Skipping uses 0.75. The grind bar itself runs at the Shot speed (0.7 cycles/s, `PrepScreen.GrindBarQuality` 0.75). One grind per day. It widens the perfect zone of every brew step that day: `perfectHalfWidth = 0.04 + 0.06 × GrindQuality`.
 - **Pastry case:** capacity 12 pastries total. Default: split evenly among unlocked pastries (day 1: croissant 4, muffin 4, cookie 4). Player adjusts with +/− buttons; cannot exceed capacity.
 - **Special:** any unlocked item; default Latte. Effects: ×2 order weight and +1 tip.
 
@@ -61,7 +62,7 @@ These are **starting values** so work packages aren't blocked. They are tuning k
 - Final accuracy = mean of step accuracies. There is no failing a brew; a bad one just tips less.
 
 ## Chat and friendship
-- After a customer is served they may be chatted with **once per visit**: shows a line from `ChatLines`, adds 1 chat point for that regular.
+- After a customer is served they may be chatted with **once per visit**, within `CafeScreen.LingerSeconds` (6 s) after serving, after which the customer leaves (X/Esc sends them off sooner): shows a line from `ChatLines`, adds 1 chat point for that regular.
 - 3 chat points = 1 heart; hearts cap at 5 (`GameState.MaxHearts`). Nothing unlocks yet; the HUD does not show hearts in the MVP.
 
 ## Unlocks

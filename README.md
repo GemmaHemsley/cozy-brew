@@ -24,11 +24,11 @@ dotnet build                                   # the game; must be 0 errors, 0 w
 dotnet test tests/CozyBrew.Tests               # Godot-free logic tests (fast, no editor needed)
 $GODOT --headless --path . --import            # (re)import assets; needed once in a fresh checkout/worktree
 $GODOT --headless --path . res://scenes/dev/SmokeTest.tscn   # headless smoke test (all suites); exit code 0 = pass
-$GODOT --path .                                # run the game (needs a display): Main -> Title -> Prep -> Open -> Close
+$GODOT --path .                                # play the game (needs a display): Main -> Title -> Prep -> Open -> Close -> next day
 $GODOT --path . res://scenes/dev/RoomPreview.tscn   # view the café room with barista, cat, customers, ticket and dialogue box
 ```
 
-Smoke suites (`scripts/dev/*Smoke.cs`, each an `ISmokeSuite`, all run by `SmokeTest`): Foundation, CafeLogic (WP-A), Shell (WP-B), World (WP-C), Brew (WP-D). Currently `SMOKE OK (96 checks)`; `dotnet test` runs 93 tests. The smoke run is synchronous, so layout and timing are not checked by eye: playtest in a window too.
+Smoke suites (`scripts/dev/*Smoke.cs`, each an `ISmokeSuite`, all run by `SmokeTest`): Foundation, CafeLogic (WP-A), Shell (WP-B), World (WP-C), Brew (WP-D), Loop (WP-E). Currently `SMOKE OK (156 checks)`; `dotnet test` runs 97 tests. The smoke run is synchronous, so layout and timing are not checked by eye: playtest in a window too. Click-by-click manual test path: [docs/reports/WP-E.md](docs/reports/WP-E.md) ("Manual test path").
 
 ## Layout
 ```

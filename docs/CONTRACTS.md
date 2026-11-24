@@ -13,6 +13,7 @@ All code is in the global namespace. Signals use Godot `[Signal]` delegates. Enu
 | `project.godot`; `scripts/core/SceneRouter.cs`, `Screen.cs`; `scenes/Title|Prep|Open|Close.tscn`; `scripts/screens/**`; `scenes/ui/Hud.tscn`, `scripts/ui/Hud.cs`; `scripts/dev/ShellSmoke.cs` | **B** | |
 | `scenes/actors/**`; `scenes/ui/OrderTicket.tscn`, `DialogueBox.tscn`; `scripts/cafe/view/**`; `scenes/dev/RoomPreview.tscn`; `scripts/dev/WorldSmoke.cs` | **C** | |
 | `scenes/brew/**`; `scripts/brew/**` (incl. `logic/`); `tests/CozyBrew.Tests/Brew*Tests.cs`; `scripts/dev/BrewSmoke.cs` | **D** | |
+| `tests/CozyBrew.Tests/CozyBrew.Tests.csproj` | **E** (links `scripts/cafe/view/BlinkTimer.cs`; owner of the file from wave 2) | |
 | `scripts/art/ArtKeys.cs`, `ArtCatalog.cs`, `scripts/ui/CafeTheme.cs`, `CLAUDE.md`, `art/**` | nobody (request changes in your report) | |
 Edits to a file you don't own are rejected in review. New smoke suites are separate files implementing `ISmokeSuite`.
 
@@ -181,7 +182,7 @@ Source: `docs/reports/WP-*.md`. Contract signatures are intact; these are additi
 - Screens build their children in code in `_Ready`; the `.tscn` files hold only the root and script. Close stub also calls `SetClockRunning(false)`. `Hud` refreshes its clock from a 1 s `Timer` child.
 
 **WP-C**
-- Added Godot-free `BlinkTimer` (`scripts/cafe/view/`) and dev-only `RoomPreview` (`scenes/dev/RoomPreview.tscn` runs it). Blink checks live in `WorldSmoke` because the test csproj is not WP-C's; WP-E to link `BlinkTimer.cs` and port them.
+- Added Godot-free `BlinkTimer` (`scripts/cafe/view/`) and dev-only `RoomPreview` (`scenes/dev/RoomPreview.tscn` runs it). Blink checks live in `WorldSmoke` because the test csproj is not WP-C's; WP-E has since linked `BlinkTimer.cs` into the test project (4 xUnit tests).
 - `Customer.ActiveTween` is a public getter used only as a test hook (smoke steps the tween with `CustomStep`). Extras: `Customer.ShowName`, `OrderTicket.ItemName/CustomerName`, `DialogueBox.NameText/LineText/BrewEnabled/ChatEnabled`.
 - `Customer.WalkTo`/`Leave` before the node is in the tree snap to the target and emit deferred. A new call supersedes a running slide (the superseded one emits nothing); each call emits at most once; treat `Left` as terminal.
 - `OrderTicket` is about 86 px wide (content minimum), not 80. `DialogueBox.Hide()` uses `new`; `Show(string,string)` is an overload; the line is capped at 2 lines with an ellipsis; focus is managed by `EnsureFocus()`.
@@ -199,3 +200,5 @@ No contract signature changed. Additions and decisions:
 - `CloseScreen`: `NextDay()`, `TotalText`, `NewTomorrowText`.
 - `tests/CozyBrew.Tests` now also compiles `scripts/cafe/view/BlinkTimer.cs` (Godot-free).
 - Behaviour decisions: customers are only created when a counter slot is free (door queue is a data queue, not a node); the clock keeps running while brewing; one conversation at a time (opening another order puts an unfinished order back to Waiting, a served customer leaves); served customers stay `CafeScreen.LingerSeconds` (6 s) for an optional chat; X/Esc dismisses the dialogue.
+- Patience keeps draining while brewing; a customer who runs out mid-brew walks out and the `BrewPanel` is freed. A customer is added to the tree before `WalkTo`, so the deferred-emit path is unused in the game. Biscuit and ticket positions are hard-coded.
+- `PrepScreen` grind bar uses `TimingBarMath.ConfigFor(BrewStep.Shot, PrepScreen.GrindBarQuality = 0.75)` (0.7 cycles/s); `PrepScreen.PanelMinimumSize` is public for smoke. `CafeScreen.ClickAt` takes room-local coordinates; `ClickAtGlobal` converts via `_room.ToLocal`. `NavigateHook` is `internal`.
