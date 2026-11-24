@@ -11,7 +11,7 @@ Godot-free models for every coffee step plus a sequencer: `DrinkSteps`, `GrindMo
 
 ## How verified
 - `dotnet build`: 0 warnings, 0 errors.
-- `dotnet test tests/CozyBrew.Tests`: Passed 216, Failed 0 (101 new Coffee tests included in that total).
+- `dotnet test tests/CozyBrew.Tests`: Passed 216, Failed 0 (39 new Coffee tests included in that total).
 - `"$GODOT" --headless --path . --import` then `SmokeTest.tscn`: `SMOKE OK (248 checks)`.
 
 ## Deviations from the contract
