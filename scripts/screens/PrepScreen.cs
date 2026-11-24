@@ -146,7 +146,8 @@ public partial class PrepScreen : Control
 		FreeClosedSession();
 		StationSession.TickDayOven(_gs, _session, delta, true);
 		_session?.Tick(delta);
-		if (_bakeStatus != null && _session == null) RefreshBake();
+		// Event-driven refresh: only when the oven's busy state flips (everything else calls RefreshBake itself).
+		if (_bakeStatus != null && _session == null && OvenPolicy.IsBusy(_gs.DayOven) != _ovenBusy) RefreshBake();
 	}
 
 	public override void _UnhandledInput(InputEvent @event)
@@ -309,6 +310,7 @@ public partial class PrepScreen : Control
 		bool ok = _plan.TrySetStock(pastry, _plan.GetStock(pastry) + delta);
 		StockPlanner.Sync(_plan, _gs.PastryQuality); // +/- stock is plain (quality 75); baked quality stays on the units that remain
 		RefreshCase();
+		RefreshBake(); // the Bake button depends on free room in the case
 		// A disabled button cannot be used from the keyboard: hand focus to its partner so arrows/Z keep working.
 		if (_pastryRows.TryGetValue(pastry, out var r))
 		{
@@ -340,6 +342,7 @@ public partial class PrepScreen : Control
 	{
 		_gs.SetRelaxed(!_gs.RelaxedMode);
 		_relaxedButton.Text = RelaxedText();
+		RefreshBake();
 	}
 
 	private ItemId BakePastry => _bakeable.Count == 0 ? ItemId.Croissant : _bakeable[_bakeIndex].Id;
@@ -359,13 +362,14 @@ public partial class PrepScreen : Control
 		var item = Menu.Get(BakePastry);
 		_bakeName.Text = item.Name;
 		_bakeIcon.Texture = ArtCatalog.Get(item.ArtKey);
-		bool oven = _gs.DayOven.Waiting.Count > 0 || _gs.DayOven.Slots.Any(s => s != null);
+		bool oven = _ovenBusy = OvenPolicy.IsBusy(_gs.DayOven);
 		_bakeButton.Disabled = BakingOpen || !StockPlanner.CanStock(_plan, item.Id);
 		if (_lastBakeNote != null) _bakeStatus.Text = _lastBakeNote;
 		else _bakeStatus.Text = oven ? "Oven busy" : $"Q{(int)Math.Round(_gs.PastryQuality.QualityOf(item.Id))}";
 	}
 
 	private string _lastBakeNote;
+	private bool _ovenBusy;
 
 	/// <summary>Opens the batch shell for the chosen pastry: Mix, Oven (and Order tab). No-op while another is open.</summary>
 	public void StartBatch()
@@ -387,6 +391,7 @@ public partial class PrepScreen : Control
 		_lastBakeNote = stocking.Added + stocking.Replaced == 0 ? "Case full" : $"+{stocking.Added + stocking.Replaced} Q{(int)Math.Round(quality)}";
 		_bakeStatus.Text = _lastBakeNote;
 		RefreshCase();
+		RefreshBake();
 	}
 
 	/// <summary>Hides the shell now and frees it on the next Tick; brings the Prep panel back.</summary>

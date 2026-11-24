@@ -228,11 +228,20 @@ public class StationIntegrationSmoke : ISmokeSuite
 		Click(s.OvenScreen, s.OvenScreen.WaitingRect(0).GetCenter());
 		var cookieSlot = gs.DayOven.Slots.First(x => x != null);
 		t.That(cookieSlot.OrderId == s.OrderId && cookieSlot.Pastry == ItemId.Cookie, "cookie: dragged into a slot with the order id");
-		for (int i = 0; i < 400 && cookieSlot.Fraction < 0.72; i++) screen.Tick(0.25); // the café loop bakes it
+		t.That(s.WaitingOnBake, "cookie: waiting on the bake once the batter is mixed");
+		screen.Tick(0);
+		double patience0 = s.Patience.Value;
+		double speedSeen = 0;
+		for (int i = 0; i < 400 && cookieSlot.Fraction < 0.72; i++) { screen.Tick(0.25); speedSeen = gs.DayOven.SpeedMultiplier; } // the café loop bakes it
+		t.That(speedSeen == Oven.PrepOvenSpeed, "cookie: a special's batter bakes at 4x");
+		t.That(Math.Abs(s.Patience.Value - patience0) < 1e-9, "cookie: the customer's patience waits while the special bakes");
+		t.That(screen.OvenIconVisible, "oven icon: shown in the café view once the slot is almost done");
 		t.That(cookieSlot.Fraction >= 0.72 && cookieSlot.Stage == BakeStage.Golden, $"cookie: baked to golden by the café loop ({cookieSlot.Fraction:F2})");
 		int slotIndex = gs.DayOven.Slots.ToList().IndexOf(cookieSlot);
 		Click(s.OvenScreen, s.OvenScreen.SlotRect(slotIndex).GetCenter());
 		t.That(s.Results.Count == 2 && s.Results[1].Step == StepId.Bake && s.Results[1].Score >= 99, $"cookie: the Bake result comes from oven.Pulled ({s.Results[1].Score:F0})");
+		screen.Tick(0.1);
+		t.That(!s.WaitingOnBake && gs.DayOven.SpeedMultiplier == 1 && !screen.OvenIconVisible, "cookie: after the pull the oven is back to 1x, patience drains again and the oven icon is hidden");
 		t.That(s.Shell.Tabs.IsEnabled(StationShell.Tab.Top), "cookie: Top is available after the bake");
 		s.Shell.SelectTab(StationShell.Tab.Top);
 		Click(s.Top, s.Top.ToolRect("icing").GetCenter());
@@ -298,6 +307,20 @@ public class StationIntegrationSmoke : ISmokeSuite
 		t.That(screen.ActiveSession != null && gs.Plan.GetStock(ItemId.Cookie) == cookies - 1, "cancel special: the cookie is taken when the order starts");
 		screen.ActiveSession?.Cancel();
 		t.That(gs.Plan.GetStock(ItemId.Cookie) == cookies && gs.PastryQuality.CountOf(ItemId.Cookie) == cookies, "cancel special: ...and returned when the order is cancelled");
+		screen.Tick(0.1);
+
+		// Cancelled special while a leftover batch filled the case meanwhile: the cookie must not vanish.
+		StepAnimations(screen);
+		screen.Tick(0.1);
+		cookies = gs.Plan.GetStock(ItemId.Cookie);
+		Arrive(screen, RegularId.Theo, Mood.Calm, ItemId.Cookie);
+		ClickAny(screen);
+		StartBrewing(screen);
+		t.That(screen.ActiveSession != null && gs.Plan.GetStock(ItemId.Cookie) == cookies - 1, "cancel special (full): the cookie is taken");
+		StockPlanner.ApplyBatch(gs.Plan, gs.PastryQuality, ItemId.Muffin, 4, 100); // fills the free room and more
+		t.That(gs.Plan.TotalStock == DayPlan.PastryCapacity, "cancel special (full): the case is full");
+		screen.ActiveSession?.Cancel();
+		t.That(gs.Plan.GetStock(ItemId.Cookie) == cookies && gs.Plan.TotalStock <= DayPlan.PastryCapacity, "cancel special (full): the cookie still comes back (a lower-quality unit made room)");
 		screen.Tick(0.1);
 		screen.Free();
 		gs.NewGame();
@@ -411,6 +434,17 @@ public class StationIntegrationSmoke : ISmokeSuite
 		t.That(gs.OwnedUpgrades.Count == 0 && gs.RelaxedMode && gs.Day == 1, "reset: NewGame drops upgrades but keeps the Relaxed setting");
 		gs.SetRelaxed(false);
 		t.That(!gs.RelaxedMode && gs.CurrentDifficulty().Week == 0, "reset: Relaxed can be turned off again");
+
+		// Toggling Relaxed / an upgrade keeps a baking batch and its progress.
+		gs.DayOven.Insert(2, ItemId.Cake, 70, 9);
+		gs.DayOven.Slots[2].Elapsed = 12;
+		gs.DayOven.Enqueue(ItemId.Muffin, 55, 3);
+		double bandBefore = gs.DayOven.GoldenBand.Width;
+		gs.SetRelaxed(true);
+		var kept = gs.DayOven.Slots[2];
+		t.That(kept != null && kept.Pastry == ItemId.Cake && kept.OrderId == 9 && Math.Abs(kept.Elapsed - 12) < 1e-9 && gs.DayOven.Waiting.Count == 1, "relaxed: toggling keeps the batter in the oven with its progress");
+		t.That(gs.DayOven.GoldenBand.Width > bandBefore, "relaxed: ...and the baking oven's band now follows");
+		gs.SetRelaxed(false);
 	}
 
 	// ---------------------------------------------------------------- scripted players

@@ -43,6 +43,8 @@ public partial class StationSession : Node
 	private StationShell.Tab _lastTab = (StationShell.Tab)(-1);
 	private bool _served;
 	private bool _mixed;   // this session's batter has been queued for the oven
+	private bool _bakePulled; // this session's own pastry has been pulled from the oven
+	private static readonly StationShell.Tab[] AlertTabs = { StationShell.Tab.Milk, StationShell.Tab.Top };
 
 	private CoffeeOrderRun _coffee;
 	private BakeryOrderRun _bakery;
@@ -78,6 +80,9 @@ public partial class StationSession : Node
 	public OrderOutcome Outcome { get; private set; }
 	public bool OnOvenTab => Shell != null && Shell.Current == StationShell.Tab.Oven;
 	public bool Served => _served;
+	/// <summary>True for a made-to-order pastry whose batter is mixed but not yet pulled: the oven runs 4x and the customer's patience waits (P9).</summary>
+	public bool WaitingOnBake => Kind == SessionKind.PastryToOrder && _mixed && !_bakePulled && !_closed;
+	private bool _closed;
 
 	// ---------------------------------------------------------------- factories
 
@@ -98,7 +103,7 @@ public partial class StationSession : Node
 	{
 		var oven = gs.DayOven;
 		if (oven == null) return;
-		OvenPolicy.Apply(oven, gs.RelaxedMode, active != null && active.OnOvenTab, prep);
+		OvenPolicy.Apply(oven, gs.RelaxedMode, active != null && active.OnOvenTab, prep, active != null && active.WaitingOnBake);
 		oven.Tick(dt);
 	}
 
@@ -227,7 +232,7 @@ public partial class StationSession : Node
 			if (current == StationShell.Tab.Order) RefreshOrderHud();
 		}
 		Shell.Tabs.SetAlert(StationShell.Tab.Oven, current != StationShell.Tab.Oven && (_alerts[(int)StationShell.Tab.Oven] || _oven.AnyAlmostDone));
-		foreach (var tab in new[] { StationShell.Tab.Milk, StationShell.Tab.Top })
+		foreach (var tab in AlertTabs)
 			Shell.Tabs.SetAlert(tab, _alerts[(int)tab] && current != tab && Shell.Tabs.IsEnabled(tab));
 	}
 
@@ -289,6 +294,7 @@ public partial class StationSession : Node
 		}
 		else if (slot.OrderId == OrderId && Kind == SessionKind.PastryToOrder)
 		{
+			_bakePulled = true;
 			_bakery.Submit(result);
 			Record(result);
 			Shell.Tabs.SetEnabled(StationShell.Tab.Top, true);
@@ -332,6 +338,7 @@ public partial class StationSession : Node
 	/// <summary>Stops everything and hides the shell; the owner frees the node later (never inside one of its own signals).</summary>
 	public void Close()
 	{
+		_closed = true;
 		if (_oven != null) _oven.Pulled -= OnPulled;
 		ProcessMode = ProcessModeEnum.Disabled;
 		if (Shell != null) Shell.Visible = false;

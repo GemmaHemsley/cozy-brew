@@ -26,6 +26,7 @@ public partial class CafeScreen : Control
 	internal const int HintMargin = 2, HintTop = 23, HintHeight = 18; // first-day hint strip, between the HUD (ends y=23) and the tickets
 	internal const int TicketTop = 42;            // below the hint strip; tickets are ~41 px tall so they end above the customers' patience bars (y 86)
 	internal const int MaxTickets = 3;
+	internal const int OvenIconX = 155, OvenIconY = 6;
 
 	private enum VisitState { Arriving, Waiting, Ordering, Brewing, Served, Leaving }
 
@@ -80,6 +81,8 @@ public partial class CafeScreen : Control
 	private Visit _brewing;
 	private StationSession _session;          // the open station shell (WP-O), or null
 	private StationSession _sessionToFree;    // closed, hidden, freed at the start of the next Tick (never inside its own signal)
+	private TextureRect _ovenIcon;             // HUD oven indicator (non-interactive), shown when the oven needs attention
+	private bool _ovenAlert;
 	private bool Modal => _brew != null || _session != null;
 
 	// ---- public surface for the smoke suite (documented test hooks) ----
@@ -151,6 +154,16 @@ public partial class CafeScreen : Control
 		_hint = new HintBar { Name = "Hint", Position = new Vector2(HintMargin, HintTop), CustomMinimumSize = new Vector2(320 - 2 * HintMargin, HintHeight) };
 		_ui.AddChild(_hint);
 
+		// Oven indicator: a 10x10 clock icon (ArtCatalog falls back to a coloured rect if the art is missing) between coins and clock.
+		// MouseFilter.Ignore keeps it a pure notification. Visible is only toggled when the state changes (see UpdateOvenIcon).
+		_ovenIcon = new TextureRect
+		{
+			Name = "OvenIcon", Texture = ArtCatalog.Get(ArtKeys.IconClock), Position = new Vector2(OvenIconX, OvenIconY),
+			CustomMinimumSize = new Vector2(10, 10), Size = new Vector2(10, 10), MouseFilter = MouseFilterEnum.Ignore,
+			Modulate = Palette.Lamplight, Visible = false,
+		};
+		_ui.AddChild(_ovenIcon);
+
 		_ticketHost = new Control { Name = "Tickets", MouseFilter = MouseFilterEnum.Ignore, Position = new Vector2(4, TicketTop) };
 		_ui.AddChild(_ticketHost);
 
@@ -192,7 +205,9 @@ public partial class CafeScreen : Control
 				case VisitState.Waiting:
 				case VisitState.Ordering:
 				case VisitState.Brewing:
-					v.Patience.Tick(delta);
+					// A special pastry's customer waits while their batter bakes (P9); Mix and Top time still costs patience.
+					bool waitingOnBake = v.State == VisitState.Brewing && _brewing == v && _session is { WaitingOnBake: true };
+					if (OvenPolicy.PatienceDrains(waitingOnBake)) v.Patience.Tick(delta);
 					v.Node.SetPatience(v.Patience.Remaining);
 					if (_dialogueOwner == v) _dialogue.SetPatience(v.Patience.Remaining);
 					if (v.State == VisitState.Brewing && _brew != null && _brew.StepCount > 0 && v.Ticket != null)
@@ -213,11 +228,23 @@ public partial class CafeScreen : Control
 
 		UpdateFocus();
 		UpdateHint();
+		UpdateOvenIcon();
 
 		bool timeUp = _gs.ClockSeconds >= _gs.DayLengthSeconds;
 		if (timeUp && _nextArrival >= _schedule.Count && _atDoor.Count == 0 && _visits.Count == 0)
 			FinishDay();
 	}
+
+	/// <summary>Shows the oven icon while a slot is almost done, golden or burnt (so a batter left in the oven is never invisible); only touches the node on change.</summary>
+	private void UpdateOvenIcon()
+	{
+		bool alert = OvenPolicy.NeedsAttention(_gs.DayOven);
+		if (alert == _ovenAlert) return;
+		_ovenAlert = alert;
+		_ovenIcon.Visible = alert;
+	}
+
+	public bool OvenIconVisible => _ovenIcon is { Visible: true };
 
 	/// <summary>Derives the walkthrough step from the state machine (nothing is stored) and shows it when it changes.</summary>
 	private void UpdateHint()
@@ -409,11 +436,9 @@ public partial class CafeScreen : Control
 	private void OnSessionCancelled(Visit v)
 	{
 		if (v.State != VisitState.Brewing || _brewing != v) return;
-		if (v.Item.Kind == ItemKind.Pastry)
-		{
-			_plan.TrySetStock(v.Item.Id, _plan.GetStock(v.Item.Id) + 1);
-			StockPlanner.Sync(_plan, _gs.PastryQuality);
-		}
+		// Put the special's pastry back; if a leftover batch filled the case meanwhile, the lowest-quality unit makes room.
+		if (v.Item.Kind == ItemKind.Pastry) StockPlanner.ReturnOne(_plan, _gs.PastryQuality, v.Item.Id);
+		v.Ticket?.SetProgress(0);
 		FreeBrew();
 		v.State = VisitState.Waiting;
 	}

@@ -73,24 +73,37 @@ public partial class GameState : Node
 	/// <summary>Band scaling for today: the week from <see cref="Day"/>, the owned upgrades and Relaxed mode.</summary>
 	public Difficulty CurrentDifficulty() => new(Day, OwnedUpgrades, RelaxedMode);
 
-	/// <summary>Dev toggle: own or drop an upgrade. The oven is rebuilt if it is empty so its Bake band follows the Oven light.</summary>
+	/// <summary>Dev toggle: own or drop an upgrade. The oven is rebuilt (batters and progress kept) so its Bake band follows the Oven light.</summary>
 	public void SetUpgrade(StationUpgrade upgrade, bool owned)
 	{
 		if (owned) OwnedUpgrades.Add(upgrade); else OwnedUpgrades.Remove(upgrade);
-		RebuildOvenIfEmpty();
+		RebuildOven();
 	}
 
-	/// <summary>Turns Relaxed mode on or off. The oven is rebuilt if it is empty so its band follows (a baking oven keeps its old bands).</summary>
+	/// <summary>Turns Relaxed mode on or off. The oven is rebuilt (batters and progress kept) so its band follows.</summary>
 	public void SetRelaxed(bool relaxed)
 	{
 		RelaxedMode = relaxed;
-		RebuildOvenIfEmpty();
+		RebuildOven();
 	}
 
-	private void RebuildOvenIfEmpty()
+	/// <summary>
+	/// Rebuilds the day oven so its Bake band follows the current difficulty, keeping every batter and each slot's progress.
+	/// Call it outside a station session (a session subscribes to the oven instance it was built with).
+	/// </summary>
+	private void RebuildOven()
 	{
-		bool empty = DayOven == null || (DayOven.Waiting.Count == 0 && DayOven.Slots.All(s => s == null));
-		if (empty) DayOven = new Oven(CurrentDifficulty());
+		var old = DayOven;
+		var fresh = new Oven(CurrentDifficulty());
+		if (old != null)
+		{
+			for (int i = 0; i < Oven.SlotCount; i++)
+				if (old.Slots[i] is { } s && fresh.Insert(i, s.Pastry, s.Quality, s.OrderId)) fresh.Slots[i].Elapsed = s.Elapsed;
+			foreach (var w in old.Waiting) fresh.Enqueue(w.Pastry, w.MixQuality, w.OrderId);
+			fresh.Paused = old.Paused;
+			fresh.SpeedMultiplier = old.SpeedMultiplier;
+		}
+		DayOven = fresh;
 	}
 
 	private float _dayLengthSeconds = 360f;
