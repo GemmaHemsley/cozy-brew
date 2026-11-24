@@ -101,6 +101,7 @@ public partial class ScreenshotTool : Node
 	{
 		var screen = GD.Load<PackedScene>("res://scenes/Open.tscn").Instantiate<CafeScreen>();
 		screen.NavigateHook = _ => { };
+		screen.UseStations = false; // WP-O: these modes show the old BrewPanel flow (stations are the default now)
 		AddChild(screen);
 		await Frames(2);
 		// Skip ahead to just after the first arrival; Tick spawns the customer, real frames then play the walk-in tween.

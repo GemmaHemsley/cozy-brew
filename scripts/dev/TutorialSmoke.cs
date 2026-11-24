@@ -105,6 +105,7 @@ public class TutorialSmoke : ISmokeSuite
 	{
 		gs.NewGame();
 		var screen = GD.Load<PackedScene>("res://scenes/Open.tscn").Instantiate<CafeScreen>();
+		screen.UseStations = false; // this suite checks the old BrewPanel flow (WP-O keeps it as the fallback)
 		screen.NavigateHook = _ => { };
 		t.Root.AddChild(screen);
 
@@ -143,6 +144,7 @@ public class TutorialSmoke : ISmokeSuite
 		// Dismiss with X while no dialogue is open, and by click.
 		gs.NewGame();
 		screen = GD.Load<PackedScene>("res://scenes/Open.tscn").Instantiate<CafeScreen>();
+		screen.UseStations = false; // this suite checks the old BrewPanel flow (WP-O keeps it as the fallback)
 		screen.NavigateHook = _ => { };
 		t.Root.AddChild(screen);
 		Step(screen, gs, 1);
@@ -159,6 +161,7 @@ public class TutorialSmoke : ISmokeSuite
 		gs.NewGame();
 		gs.AdvanceDay();
 		var screen = GD.Load<PackedScene>("res://scenes/Open.tscn").Instantiate<CafeScreen>();
+		screen.UseStations = false; // this suite checks the old BrewPanel flow (WP-O keeps it as the fallback)
 		screen.NavigateHook = _ => { };
 		t.Root.AddChild(screen);
 		Step(screen, gs, 80);

@@ -37,6 +37,7 @@ public class LoopSmoke : ISmokeSuite
 		int chatBefore = ChatTotal(gs);
 
 		var screen = GD.Load<PackedScene>("res://scenes/Open.tscn").Instantiate<CafeScreen>();
+		screen.UseStations = false; // this suite checks the old BrewPanel flow (WP-O keeps it as the fallback)
 		Screen? went = null;
 		screen.NavigateHook = s => went = s; // do not really change scene in a smoke run
 		t.Root.AddChild(screen);               // runs _Ready: StartDay, builds the room, builds the schedule
@@ -145,6 +146,7 @@ public class LoopSmoke : ISmokeSuite
 		gs.NewGame();
 		gs.DayLengthSeconds = 12;
 		var screen = GD.Load<PackedScene>("res://scenes/Open.tscn").Instantiate<CafeScreen>();
+		screen.UseStations = false; // this suite checks the old BrewPanel flow (WP-O keeps it as the fallback)
 		var count = new int[1];
 		navigations = count;
 		screen.NavigateHook = _ => count[0]++;
