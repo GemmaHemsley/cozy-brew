@@ -219,13 +219,13 @@ Written by WP-H. Numbers live in `docs/GAME_RULES.md` section "Stations" (each o
 | `scripts/stations/logic/bakery/**`, `scripts/data/PastryRecipes.cs`, `tests/CozyBrew.Tests/Bakery*Tests.cs` | **K** | reads core |
 | `scenes/stations/coffee/**`, `scripts/stations/ui/coffee/**`, `scripts/dev/CoffeeStationSmoke.cs` | **M** | reads core, coffee, shell |
 | `scenes/stations/bakery/**`, `scripts/stations/ui/bakery/**`, `scripts/dev/BakeryStationSmoke.cs` | **N** | reads core, bakery, shell |
-| `scripts/stations/integration/**`, `tests/CozyBrew.Tests/StationIntegration*Tests.cs`, `scripts/dev/StationIntegrationSmoke.cs`, plus the existing files listed under WP-O | **O** | |
+| `scripts/stations/integration/**` (Godot-free only), `scripts/stations/session/**` (Godot nodes), `tests/CozyBrew.Tests/StationIntegration*Tests.cs`, `scripts/dev/StationIntegrationSmoke.cs`, plus the existing files listed under WP-O | **O** | |
 Each package also owns `docs/reports/WP-<X>.md` (and -review, -verify). Nobody else edits another package's files; request changes in the report.
 
 ## Shared types (defined once, in WP-I) 
 ```csharp
 public enum StepId { Grind, Tamp, Pull, Whisk, Steam, Pour, Mix, Bake, Top }
-public readonly record struct StepResult(StepId Step, double Score);       // Score 0..100 (clamped in the constructor helper StepResult.Of)
+public readonly record struct StepResult(StepId Step, double Score) { public static StepResult Of(StepId step, double score); }   // Of clamps Score to 0..100; models always create results with Of
 public enum Stars { None = 0, One = 1, Two = 2, Three = 3 }
 public enum StationUpgrade { GrinderScale, LevellingTamper, ThermometerClip, OvenLight }
 public readonly record struct Pt(double X, double Y);                     // Godot-free 2D point (units depend on the model)
@@ -233,13 +233,13 @@ public readonly record struct Pt(double X, double Y);                     // God
 
 ## WP-I: station core (`scripts/stations/logic/core/`)
 ```csharp
-public readonly record struct Band(double Min, double Max) {              // Min <= Max enforced (swapped if reversed)
+public readonly record struct Band(double Min, double Max) {              // custom constructor swaps Min/Max if reversed
     public double Center { get; } public double Width { get; }
     public bool Contains(double v);                                       // inclusive both ends
     public Band Scale(double factor);                                     // same centre, width x factor; factor <= 0 yields a zero-width band at the centre (never inverted)
 }
 public sealed class Meter {
-    public Meter(double min, double max, double ratePerSecond, double slowFrom = double.NaN, double slowFactor = 1.0);
+    public Meter(double min, double max, double ratePerSecond, double slowFrom = double.NaN, double slowFactor = 1.0);   // from slowFrom upward the rate is multiplied by slowFactor (0.4 = 40% speed)
     public double Value { get; } public double Min { get; } public double Max { get; } public bool Holding { get; }
     public void Hold(); public void Release();
     public void Tick(double dt);              // dt <= 0 is a no-op; while holding adds rate x dt (rate x slowFactor once Value >= slowFrom); clamped to [Min, Max]
@@ -260,6 +260,13 @@ public sealed class TracePath {
     public double Score { get; }              // 100 x max(0, Coverage - Spill)
     public void Clear();
 }
+public sealed class StirTracker {                                         // shared circle counting for WhiskModel (WP-J) and MixModel (WP-K)
+    public StirTracker(double perCircle, double maxStep = 0.5);
+    public void Sample(Pt pos, Pt centre);                                // angle around centre; a full circle = 2 pi of accumulated forward angle
+    public int FullCircles { get; } public double Roundness { get; }      // roundness 0..1 = how constant the radius was over the last circle
+    public double Value { get; }                                          // sum of perCircle x roundness per circle, clamped 0..1
+    public void Reset();
+}
 public static class OrderScore {
     public static readonly IReadOnlyDictionary<StepId, double> Weights;   // Grind 15, Tamp 20, Pull 25, Whisk 20, Steam 20, Pour 20, Mix 30, Bake 40, Top 30
     public static double Compute(IReadOnlyCollection<StepId> required, IReadOnlyCollection<StepResult> results);
@@ -275,7 +282,9 @@ public sealed class Difficulty {
     public int Week { get; } public bool Relaxed { get; }
     public static int WeekOf(int day);                         // (day - 1) / 7
     public double ScaleFor(StepId step);                       // weekScale x (1.25 if the step's upgrade is owned) x (2 if relaxed). Upgrade steps: Grind, Tamp, Steam, Bake
-    public Band Apply(StepId step, Band baseBand);             // baseBand.Scale(ScaleFor(step))
+    public Band Apply(StepId step, Band baseBand);             // baseBand.Scale(ScaleFor(step)); steps with no upgrade still get week shrink and Relaxed
+    public double ScaleRadius(StepId step, double baseRadius);   // baseRadius x ScaleFor(step): used for the tamp ring radius and the Pour / Drizzle / Place hit radii
+    // Pull: the nominal band is Apply'd around its own centre, then the shot window shift is added; the tiger end (blonde switch) is NOT scaled
     public static Difficulty Default { get; }                  // day 1, no upgrades, not relaxed
 }
 ```
@@ -321,7 +330,7 @@ public sealed class SteamModel {
     public void Hold(); public void Release(); public void SetDepth(double depth01); public void Tick(double dt);
     public StepResult Finish();                                          // 50% temp + 50% foam, Bubbly foam score x 0.5
 }
-public sealed class WhiskModel {                                          // matcha
+public sealed class WhiskModel {                                          // matcha; uses StirTracker(WhiskPerCircle)
     public WhiskModel(Difficulty d);
     public double Value { get; } public Band Band { get; }
     public void Sample(Pt pos, Pt centre); public StepResult Finish();    // full circles x roundness, same maths as MixModel stir
@@ -341,7 +350,7 @@ public sealed class CoffeeOrderRun {
     public GrindModel Grind { get; } public TampModel Tamp { get; } public ShotModel Shot { get; }   // null if the drink does not use the step; created lazily when the step starts
     public WhiskModel Whisk { get; } public SteamModel Steam { get; } public PourModel Pour { get; }
     public bool Submit(StepResult r);                                    // false (and ignored) unless r.Step == Current
-    public double OrderScore { get; }                                    // OrderScore.Compute over Steps; valid when IsDone
+    public double FinalScore { get; }                                    // OrderScore.Compute(Steps, Results); valid when IsDone (not named OrderScore: that would shadow the class)
 }
 ```
 Tests (`Coffee*Tests.cs`) per the WP-J prompt.
@@ -349,13 +358,13 @@ Tests (`Coffee*Tests.cs`) per the WP-J prompt.
 ## WP-K: bakery logic (`scripts/stations/logic/bakery/`, `scripts/data/PastryRecipes.cs`)
 ```csharp
 public enum Ingredient { Flour, Sugar, Egg, Butter, Milk, Berries, Choc, Cinnamon, Honey }
-public enum ToppingKind { Dust, Drizzle, Streusel, Frosting }
+public enum ToppingKind { Dust, Drizzle, Streusel, Berries }   // Dust = coverage meter, Drizzle = TracePath, Streusel and Berries = Place (spots)
 public enum BowlState { Dry, Streaky, Smooth, Tough }
 public enum BakeStage { Raw, Under, Golden, Burnt }
 public static class PastryRecipes {                                      // scripts/data
     public static IReadOnlyList<ItemId> Pastries { get; }                // Croissant, Muffin, Cookie, Cake
     public static IReadOnlyList<Ingredient> IngredientsFor(ItemId p); public static double BakeSeconds(ItemId p);
-    public static IReadOnlyList<ToppingKind> ToppingsFor(ItemId p);      // Cake = Frosting then Streusel-style berries (Place); first entry is the default
+    public static IReadOnlyList<ToppingKind> ToppingsFor(ItemId p);      // Croissant [Dust]; Muffin [Drizzle, Streusel] (first = default); Cookie [Drizzle]; Cake [Berries]. Exactly one topping is scored per order, so Top is one StepResult. Cake frosting is cosmetic (the cake_topped sprite shows it)
 }
 public sealed class MixModel {
     public MixModel(Difficulty d, ItemId pastry);
@@ -365,12 +374,16 @@ public sealed class MixModel {
     public double Value { get; } public Band Band { get; } public BowlState Bowl { get; }
     public StepResult Finish();
 }
-public sealed class BakeSlot { public ItemId Pastry; public double Elapsed; public double Seconds; public double Fraction => ...; public BakeStage Stage => ...; public double Quality /*Mix score 0..100*/; }
+public sealed class BakeSlot { public int OrderId; public ItemId Pastry; public double Elapsed; public double Seconds; public double Fraction => ...; public BakeStage Stage => ...; public double Quality /*Mix score 0..100*/; }
 public sealed class Oven {
     public const int SlotCount = 3;
     public Oven(Difficulty d);
     public IReadOnlyList<BakeSlot> Slots { get; }             // length 3, null entries for empty
-    public bool Insert(int slot, ItemId pastry, double mixQuality);   // false if occupied or out of range
+    public bool Insert(int slot, ItemId pastry, double mixQuality, int orderId = 0);   // false if occupied or out of range; orderId 0 = prep batch
+    public IReadOnlyList<WaitingItem> Waiting { get; }        // mixed batters waiting for a free slot ("waiting_*" anchors); record WaitingItem(ItemId Pastry, double MixQuality, int OrderId)
+    public void Enqueue(ItemId pastry, double mixQuality, int orderId = 0);   // WP-O calls this when MixStation.Mixed fires
+    public bool InsertFromWaiting(int waitingIndex, int slot);
+    public event System.Action<BakeSlot, StepResult> Pulled;  // BakeSlot.OrderId links the result back to its order
     public StepResult? Pull(int slot, out BakeSlot pulled);  // null if empty (harmless); else Bake score
     public void Tick(double dt);                              // dt <= 0 no-op; multi-step internally so a big dt cannot skip Burnt; ignored while Paused
     public bool Paused { get; set; } public double SpeedMultiplier { get; set; }   // 1 (4 in Prep)
@@ -384,7 +397,7 @@ public sealed class ToppingModel {
     public IReadOnlyList<Pt> Ghost { get; }                  // Drizzle: normalised 0..1; empty otherwise
     public void DrizzleSample(Pt p);                         // Drizzle
     public void DustAdd(double dt); public double Coverage { get; }   // Dust (hover coverage)
-    public IReadOnlyList<Pt> Spots { get; } public void Click(Pt p);   // Place
+    public IReadOnlyList<Pt> Spots { get; } public void Click(Pt p);   // Place. Pt is normalised 0..1 over the pastry sprite; hit radius PlaceHitRadius 0.15 (about 4 px on the 16 px sprite); Streusel 5 spots, Berries 6
     public StepResult Finish();
 }
 public sealed class BakeryOrderRun {
@@ -392,9 +405,9 @@ public sealed class BakeryOrderRun {
     public IReadOnlyList<StepId> Steps { get; }              // Mix, Bake, Top
     public StepId Current { get; } public bool IsDone { get; }
     public MixModel Mix { get; } public ToppingModel Topping { get; }
-    public bool Submit(StepResult r); public double OrderScore { get; }
+    public bool Submit(StepResult r); public double FinalScore { get; }
 }
-public sealed class BatchBake {                              // Prep: one batch of BatchSize
+public sealed class BatchBake {                              // Prep: one batch of BatchSize; the whole batch occupies ONE oven slot (Oven.Insert once with the batch mix quality, BakeSlot.OrderId 0)
     public const int BatchSize = 4;
     public BatchBake(ItemId pastry, Difficulty d, Random rng);
     public MixModel Mix { get; }
@@ -440,7 +453,7 @@ public sealed class StationLayout {
     public IReadOnlyCollection<string> Screens { get; } public IReadOnlyCollection<string> PartsOf(string screen);
 }
 ```
-Input actions added to the input map: `station_hold` (Space, left mouse), `station_left`, `station_right`, `station_up`, `station_down` (arrows and WASD), `station_tab_next` (E), `station_tab_prev` (Q). Smoke: `scripts/dev/StationShellSmoke.cs` per the prompt.
+Input actions added to the input map: `station_hold` (Space, left mouse), `station_left`, `station_right`, `station_up`, `station_down` (arrows and WASD), `station_tab_next` (E), `station_tab_prev` (Q). The Order tab has no station screen: WP-O supplies a simple `OrderTab` panel in `scripts/stations/session/`; WP-L only provides the empty slot. WP-L also owns `scripts/stations/StationArt.cs` (the PHASE2_PROMPTS WP-L prompt omitted it; this contract is authoritative). `Finished` carries `StationStepScore`: WP-M/N convert from `StepResult`, WP-O converts back with `Enum.Parse<StepId>`. Smoke: `scripts/dev/StationShellSmoke.cs` per the prompt.
 
 ## WP-M: coffee screens
 ```csharp
@@ -457,8 +470,8 @@ Both submit `StepResult`s to the run (`Submit`) and raise `Finished` with the sc
 
 ## WP-N: bakery screens
 ```csharp
-public partial class MixStation : Control, IStationScreen   { public void Setup(MixModel mix); }
-public partial class OvenStation : Control, IStationScreen  { public void Setup(Oven oven, System.Func<ItemId, double, bool> onPulledToTop = null); }   // the Oven is the day's shared one
+public partial class MixStation : Control, IStationScreen   { public void Setup(MixModel mix); public event System.Action<ItemId, double> Mixed; }   // WP-O handles Mixed by calling Oven.Enqueue
+public partial class OvenStation : Control, IStationScreen  { public void Setup(Oven oven); }   // the day's shared Oven; waiting items come from oven.Waiting; pulled results arrive via oven.Pulled
 public partial class TopStation : Control, IStationScreen   { public void Setup(ToppingModel topping, ItemId pastry); }
 ```
 OvenStation never creates or ticks its own Oven; WP-O ticks the shared one.
@@ -469,12 +482,13 @@ It may edit these EXISTING files and no others:
 - `scripts/screens/PrepScreen.cs` (batch baking, a Relaxed toggle),
 - `scripts/core/GameState.cs` (below),
 - `scripts/dev/LoopSmoke.cs`, `scripts/dev/TutorialSmoke.cs`, `scripts/dev/LayoutSmoke.cs`, `scripts/dev/BrewSmoke.cs` only where they assume the old BrewPanel flow for drinks (keep `BrewPanel` and `scripts/brew/**` untouched: the old panel stays as the fallback and for the Prep grind).
-New files in `scripts/stations/integration/` (Godot-free unless noted): 
+New Godot-free files in `scripts/stations/integration/` (and `StationSession` + `OrderTab` in `scripts/stations/session/`): 
 ```csharp
 public static class QualityMap { public static double ToAccuracy(double orderScore); }             // score / 100 clamped 0..1
 public static class FriendshipRule { public static bool EarnsChatPoint(Stars stars, bool isRegular); }  // three stars on a regular
 public sealed class PastryStock { public double QualityOf(ItemId p); public void AddBatch(ItemId p, int count, double quality); public void SetPlain(ItemId p, int count); public double Take(ItemId p); public void Clear(); }
 public static class OrderRouting { public static OrderRoute For(ItemId item, bool isSpecial); }   // enum OrderRoute { CoffeeStations, BakeryMadeToOrder, FromStock }
+// scripts/stations/session/StationSession.cs (NOT under integration/, which the test project compiles):
 public partial class StationSession : Node { /* Godot part: builds the shell, screens, the day's Oven; ticks it; exposes Finished(OrderScore, Stars) */ }
 ```
 `GameState` additions: `HashSet<StationUpgrade> OwnedUpgrades` (reset in `NewGame`, kept across days; dev toggle `SetUpgrade`), `bool RelaxedMode` (kept across `NewGame`), `PastryStock PastryQuality` (reset each day), `Oven DayOven` (recreated each day), `Difficulty CurrentDifficulty()`; all reset alongside `Plan`/`LastSummary`. Buying upgrades is out of scope. Smoke and tests per the WP-O prompt.

@@ -49,3 +49,9 @@ Where should Relaxed mode be toggled (Title or Prep)? WP-O contract says Prep; s
 
 ## Ideas for later
 Buying upgrades in the shop, more pour patterns, hero art for croissant/cookie/cake, per-regular "usual" scoring.
+
+## Review fixes (round 1: 4 blockers, 7 should-fix)
+- B1 ARCHITECTURE section was missing (a failed `sed` in my command chain skipped the append): added.
+- B2 renamed `OrderScore` properties to `FinalScore`. B3 added `ToppingKind.Berries`, one scored topping per order, Cake = Berries (frosting cosmetic), Place coordinates normalised with hit radius 0.15. B4 moved `StationSession` to `scripts/stations/session/` (not compiled by the test project).
+- S1 added `Oven.Waiting/Enqueue/InsertFromWaiting/Pulled`, `BakeSlot.OrderId`, `MixStation.Mixed`. S2 added shared `StirTracker` to WP-I core. S3 special pastries: still bounded by stock, made to order, still decrement stock (P9). S4 added an explicit "supersedes accuracy 1.0" note. S5 recorded `StationArt.cs` in WP-L, Order tab owned by WP-O, `StationStepScore` conversion. S6 `StepResult.Of`, `Difficulty.ScaleRadius`. S7 Meter slow factor wording, Pull window scaling, one oven slot per batch.
+- The PHASE2_PROMPTS WP-L prompt still omits `StationArt.cs` and says Finished carries StepResults; the contract wins. WP-I's prompt should also get `StirTracker`; I told the builder via the contract (prompt text unchanged).
