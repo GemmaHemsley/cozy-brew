@@ -47,3 +47,14 @@ Screenshots (windowed, 4x nearest, real frames; looked at against the mockups): 
 
 ## Ideas for later
 Tamper that visibly presses down with pressure, thermometer art with bulb, per-state pitcher art (`pitcher__*` strips exist), shot-glass crema, a pointer-hint cursor on the ghost, sfx on state changes, hide Pull lock with a visible cooldown.
+
+## Review fixes
+
+All three Should-fix findings and the cheap nits are done (build 0 warnings, `dotnet test` 277 passed, headless smoke `SMOKE OK (396 checks)`, no leak messages).
+
+- **S1 Steam wand jump (MilkStation, CoffeeStationBase):** new `PointerFromMouse` flag, set only by a real mouse move or `SetPointer`, cleared by `HoldPressed`. While holding Steam, the arrow keys drive the depth and clear the flag; the pointer only drives depth again after the mouse moves. Releasing an arrow keeps the depth. New smoke `KeysOnlySteam` goes through the real `PollInput` with `Input.ActionPress("station_down"/"station_up")` (depth drops, stays put on release, rises on up).
+- **S2 Pull off-tab (EspressoStation):** `Run.Shot` is no longer ticked (and the 6 s auto-stop not checked) while the screen is not Active. Documented in the code: the shot pauses when you leave the tab and carries on when you return. Smoke `PullPausesOffTab`: tab away, tick 15 s, elapsed unchanged and no result; back on the tab it advances.
+- **S3 Pattern reveal:** `PatternOf` now compares the run's ghost point-by-point with `new PourModel(Difficulty.Default, p).Ghost` for each `PourPattern` (cached), so it no longer depends on point counts. Smoke `PatternLoop` builds a Latte for each of Blob, Heart, Tulip, Rosetta (via the `pattern:` constructor argument, `Build` got a `pattern` parameter), traces the ghost (cup shows `PatternKey(p)`) and pours badly (cup shows the Blob art).
+- **Nits:** `_pourScore` moved to the field block; `CoffeeResultsExtensions` moved to `CoffeeResultsExtensions.cs` (+ .uid); part sprites/views hidden in the constructors (`HideParts`) and shown at the first `Setup`; `_pullTotal` reset to 36 in `OnSetup`; `Pointer` is synced to the mouse in `Enter` when the cursor is over the screen (and no scripted pointer).
+- **Kept as the review advised:** finishing the tamp when leaving the tab mid-tamp, and Steam finishing on release.
+- Not done (notes only): HUD/Render allocation nit, rounding key-moved `Pointer`, `CoffeeOrderRun.Pattern` / `TampModel.Release` (WP-J later).

@@ -25,6 +25,8 @@ public partial class MilkStation : CoffeeStationBase
 	private Rect2I _cupRect, _pourRect;
 	private bool _whisking;
 	private bool _trailFlushed, _revealed;
+	private double _pourScore;
+	private static Dictionary<PourPattern, IReadOnlyList<Pt>> _ghosts;
 	private readonly List<Vector2> _pendingTrail = new();
 
 	protected override string ScreenKey => "milk";
@@ -50,7 +52,7 @@ public partial class MilkStation : CoffeeStationBase
 		AddChild(_trace);
 		_whiskSprite = AddSprite("cup_top_r34", StationArtKeys.PartMixWhisk);
 		_pourPitcher = AddSprite("pour_pitcher", StationArtKeys.PartMilkPourPitcher);
-		_whiskSprite.Visible = _pourPitcher.Visible = false;
+		HideParts();
 	}
 
 	protected override void OnSetup()
@@ -124,8 +126,9 @@ public partial class MilkStation : CoffeeStationBase
 				if (Held)
 				{
 					// The wand follows the pointer height once the pointer has moved; arrows nudge it.
-					if (Steer.Y != 0) m.SetDepth(m.Depth + Steer.Y * KeyDepthPerSecond * dt);
-					else if (PointerMoved) m.SetDepth(_pitcher.DepthAtY(Pointer.Y - _pitcher.Position.Y));
+					// Arrow keys own the depth while pressed and keep it when released; only a real mouse move hands it back to the pointer.
+					if (Steer.Y != 0) { m.SetDepth(m.Depth + Steer.Y * KeyDepthPerSecond * dt); PointerFromMouse = false; }
+					else if (PointerFromMouse) m.SetDepth(_pitcher.DepthAtY(Pointer.Y - _pitcher.Position.Y));
 				}
 				m.Tick(dt);
 				break;
@@ -167,8 +170,6 @@ public partial class MilkStation : CoffeeStationBase
 		_pourScore = result.Score;
 		Submit(result);
 	}
-
-	private double _pourScore;
 
 	private void KeepPointerNearCup()
 	{
@@ -212,13 +213,21 @@ public partial class MilkStation : CoffeeStationBase
 			: new Vector2(_pourRect.Position.X, _pourRect.Position.Y);
 	}
 
-	/// <summary>CoffeeOrderRun does not expose its pattern, so it is recognised from the ghost's point count (each pattern has its own).</summary>
+	/// <summary>CoffeeOrderRun does not expose its pattern, so it is recognised by comparing the run's ghost with each pattern's ghost
+	/// (same model code, so it stays correct even if the point counts change).</summary>
 	private static PourPattern PatternOf(CoffeeOrderRun run)
 	{
-		int n = run.Pour?.Ghost.Count ?? 0;
-		if (n == PourModel.HeartPoints) return PourPattern.Heart;
-		if (n == PourModel.StemPoints + 3 * PourModel.ArcPoints) return PourPattern.Tulip;
-		if (n == PourModel.StemPoints + PourModel.RosettaPairs * PourModel.LeafPoints * 2) return PourPattern.Rosetta;
+		var ghost = run.Pour?.Ghost;
+		if (ghost == null) return PourPattern.Blob;
+		_ghosts ??= new Dictionary<PourPattern, IReadOnlyList<Pt>>();
+		foreach (PourPattern p in Enum.GetValues(typeof(PourPattern)))
+		{
+			if (!_ghosts.TryGetValue(p, out var g)) _ghosts[p] = g = new PourModel(Difficulty.Default, p).Ghost;
+			if (g.Count != ghost.Count) continue;
+			bool same = true;
+			for (int i = 0; i < g.Count && same; i++) same = g[i].X == ghost[i].X && g[i].Y == ghost[i].Y;
+			if (same) return p;
+		}
 		return PourPattern.Blob;
 	}
 

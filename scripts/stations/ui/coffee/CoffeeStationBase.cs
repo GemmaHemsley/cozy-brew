@@ -40,6 +40,8 @@ public abstract partial class CoffeeStationBase : Control, IStationScreen
 	public Vector2 Pointer { get; protected set; } = new Vector2(160, 90);
 	/// <summary>True once the pointer moved since the hold began (mouse or keys), so a stale cursor position is not used as an order.</summary>
 	protected bool PointerMoved { get; set; }
+	/// <summary>True when the pointer's latest move came from the real mouse (or SetPointer), not the arrow keys. Steam uses this so arrow steering is not undone by a stale pointer.</summary>
+	protected bool PointerFromMouse { get; set; }
 	/// <summary>This tick's steer input, -1..1 per axis (scripted value, or the arrow keys).</summary>
 	protected Vector2 Steer { get; private set; }
 	protected bool HeldByMouse { get; set; }
@@ -73,7 +75,12 @@ public abstract partial class CoffeeStationBase : Control, IStationScreen
 	public void Enter()
 	{
 		Active = true;
-		_lastMouse = IsInsideTree() ? GetLocalMousePosition().Round() : _lastMouse;
+		if (IsInsideTree())
+		{
+			_lastMouse = GetLocalMousePosition().Round();
+			// Start from where the mouse really is (if it is over the screen), not the position left by the last order.
+			if (_scriptPointer == null && new Rect2(Vector2.Zero, Size).HasPoint(_lastMouse)) Pointer = _lastMouse;
+		}
 		RefreshHud(true);
 	}
 
@@ -98,8 +105,9 @@ public abstract partial class CoffeeStationBase : Control, IStationScreen
 	public void Setup(CoffeeOrderRun run)
 	{
 		Run = run ?? throw new ArgumentNullException(nameof(run));
-		Held = false; HeldByMouse = false; PointerMoved = false; _raised = false;
+		Held = false; HeldByMouse = false; PointerMoved = false; PointerFromMouse = false; _raised = false;
 		OnSetup();
+		ShowParts();
 		Render();
 		RefreshHud(true);
 	}
@@ -130,6 +138,7 @@ public abstract partial class CoffeeStationBase : Control, IStationScreen
 		if (Run == null) return;
 		HeldByMouse = fromMouse;
 		PointerMoved = false;
+		PointerFromMouse = false;
 		OnHoldPressed();
 		Render();
 	}
@@ -151,7 +160,12 @@ public abstract partial class CoffeeStationBase : Control, IStationScreen
 		_scriptPointer = p;
 		Pointer = p;
 		PointerMoved = true;
+		PointerFromMouse = true;
 	}
+
+	/// <summary>Hides every part sprite/view until the first Setup, so a screen used without Setup does not show all parts at once. Call at the end of a subclass constructor.</summary>
+	protected void HideParts() { foreach (var c in GetChildren()) if (c is CanvasItem ci) ci.Visible = false; }
+	private void ShowParts() { foreach (var c in GetChildren()) if (c is CanvasItem ci) ci.Visible = true; }   // Render then hides what the step does not need
 
 	// ---- for subclasses ----
 	protected abstract void OnSetup();
@@ -225,7 +239,7 @@ public abstract partial class CoffeeStationBase : Control, IStationScreen
 		var mouse = GetLocalMousePosition().Round();
 		if (mouse != _lastMouse)
 		{
-			if (!float.IsNaN(_lastMouse.X)) { Pointer = mouse; PointerMoved = true; }
+			if (!float.IsNaN(_lastMouse.X)) { Pointer = mouse; PointerMoved = true; PointerFromMouse = true; }
 			_lastMouse = mouse;
 		}
 		if (axis != Vector2.Zero)

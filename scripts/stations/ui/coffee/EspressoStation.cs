@@ -48,11 +48,13 @@ public partial class EspressoStation : CoffeeStationBase
 		_dose = AddAtPart("dose_meter", new MeterView { Vertical = true });
 		_pressure = AddAtPart("pressure_meter", new MeterView { Vertical = true });
 		_timer = AddAtPart("shot_timer", new RingTimerView());
+		HideParts();
 	}
 
 	protected override void OnSetup()
 	{
 		_pullLock = 0;
+		_pullTotal = 36;
 	}
 
 	protected override void OnHoldPressed()
@@ -124,6 +126,9 @@ public partial class EspressoStation : CoffeeStationBase
 				Run.Tamp.Tick(dt);
 				break;
 			case StepId.Pull:
+				// The shot pauses while this tab is not current (the model is simply not ticked), so an accidental tab key
+				// does not silently burn the score; it carries on when the player comes back.
+				if (!Active) break;
 				Run.Shot.Tick(dt);
 				if (Run.Shot.Running && Run.Shot.Elapsed >= _pullTotal) Submit(Run.Shot.Stop());   // forgot to stop: the model scores it
 				break;
@@ -210,15 +215,5 @@ public partial class EspressoStation : CoffeeStationBase
 		if (!HasWork) return ("none", "Espresso", "No espresso in this drink. Try the Milk tab.", Array.Empty<string>());
 		if (Run.IsDone) return ("done", "Espresso", "Shot pulled. Serve the order.", Array.Empty<string>());
 		return ("next", "Espresso", "Shot pulled. On to the Milk tab.", Array.Empty<string>());
-	}
-}
-
-/// <summary>Small helper for "does the results list contain this step".</summary>
-internal static class CoffeeResultsExtensions
-{
-	public static bool Has(this System.Collections.Generic.IReadOnlyList<StepResult> results, StepId step)
-	{
-		foreach (var r in results) if (r.Step == step) return true;
-		return false;
 	}
 }

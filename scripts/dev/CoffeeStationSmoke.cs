@@ -35,9 +35,12 @@ public class CoffeeStationSmoke : ISmokeSuite
 		MatchaWhisk(t);
 		InputRules(t);
 		StageVisuals(t);
+		KeysOnlySteam(t);
+		PullPausesOffTab(t);
+		PatternLoop(t);
 	}
 
-	private static Rig Build(SmokeCheck t, ItemId drink, int seed = 1)
+	private static Rig Build(SmokeCheck t, ItemId drink, int seed = 1, PourPattern pattern = PourPattern.Blob)
 	{
 		var rig = new Rig();
 		rig.Shell = ResourceLoader.Load<PackedScene>("res://scenes/stations/StationShell.tscn").Instantiate<StationShell>();
@@ -46,7 +49,7 @@ public class CoffeeStationSmoke : ISmokeSuite
 		rig.Milk = ResourceLoader.Load<PackedScene>("res://scenes/stations/coffee/MilkStation.tscn").Instantiate<MilkStation>();
 		rig.Shell.AddScreen(StationShell.Tab.Espresso, rig.Esp);
 		rig.Shell.AddScreen(StationShell.Tab.Milk, rig.Milk);
-		rig.Run = new CoffeeOrderRun(drink, Difficulty.Default, new Random(seed));
+		rig.Run = new CoffeeOrderRun(drink, Difficulty.Default, new Random(seed), false, pattern);
 		rig.EspFinished = new(); rig.MilkFinished = new();
 		rig.Esp.Finished += r => rig.EspFinished.AddRange(r);
 		rig.Milk.Finished += r => rig.MilkFinished.AddRange(r);
@@ -307,6 +310,77 @@ public class CoffeeStationSmoke : ISmokeSuite
 		// Pattern art keys.
 		t.That(MilkStation.PatternKey(PourPattern.Heart) == StationArtKeys.PartMilkCupTopR34Heart && MilkStation.PatternKey(PourPattern.Rosetta) == StationArtKeys.PartMilkCupTopR34Rosetta, "pattern keys map to the cup art");
 		t.That(EspressoStation.StreamKeyFor(StreamStage.Blonde, 2) == StationArtKeys.StreamBlonde2 && EspressoStation.BasketFor(TampQuality.Uneven) == StationArtKeys.PartEspressoBasketR30Uneven, "stream and basket key helpers");
+	}
+
+	/// <summary>Keys-only steaming through the real PollInput (Input.ActionPress), not the scripted hooks.</summary>
+	private static void KeysOnlySteam(SmokeCheck t)
+	{
+		var r = Build(t, ItemId.Cocoa);
+		r.Shell.SelectTab(StationShell.Tab.Milk);
+		r.Milk.HoldPressed();
+		Input.ActionPress("station_down");
+		for (int i = 0; i < 20; i++) r.Tick();
+		Input.ActionRelease("station_down");
+		double parked = r.Run.Steam.Depth;
+		t.That(parked > SteamModel.SteamStartDepth + 0.1, $"real down-arrow polling lowers the wand (depth {parked:F2})");
+		for (int i = 0; i < 30; i++) r.Tick();
+		t.That(Math.Abs(r.Run.Steam.Depth - parked) < 1e-9, "releasing the arrow keeps the wand depth (no jump to a stale pointer)");
+		Input.ActionPress("station_up");
+		for (int i = 0; i < 10; i++) r.Tick();
+		Input.ActionRelease("station_up");
+		double up = r.Run.Steam.Depth;
+		for (int i = 0; i < 10; i++) r.Tick();
+		t.That(up < parked && Math.Abs(r.Run.Steam.Depth - up) < 1e-9, "the up arrow raises the wand and it stays put on release");
+		r.Milk.HoldReleased();
+		Free(r);
+	}
+
+	private static void PullPausesOffTab(SmokeCheck t)
+	{
+		var r = Build(t, ItemId.Espresso);
+		r.Shell.SelectTab(StationShell.Tab.Espresso);
+		r.Esp.HoldPressed();
+		r.Ticks(1);
+		r.Esp.HoldReleased();                       // grind
+		r.Esp.HoldPressed(); r.Ticks(0.5); r.Esp.HoldReleased();   // tamp
+		r.Ticks(1);                                 // pull lock
+		r.Esp.HoldPressed();
+		t.That(r.Run.Shot != null && r.Run.Shot.Running, "the shot is running");
+		r.Ticks(1);
+		r.Shell.SelectTab(StationShell.Tab.Milk);
+		double at = r.Run.Shot.Elapsed;
+		r.Ticks(15);
+		t.That(r.Run.Shot.Running && r.Run.Shot.Elapsed == at && !r.Run.Results.Has(StepId.Pull), "the shot pauses while the Espresso tab is not current (no auto-stop either)");
+		r.Shell.SelectTab(StationShell.Tab.Espresso);
+		r.Ticks(0.5);
+		t.That(r.Run.Shot.Elapsed > at, "the shot carries on when you come back");
+		Free(r);
+	}
+
+	/// <summary>Every pour pattern shows its own art on the cup after a good pour; a sloppy pour shows the blob.</summary>
+	private static void PatternLoop(SmokeCheck t)
+	{
+		foreach (PourPattern p in Enum.GetValues(typeof(PourPattern)))
+		{
+			foreach (bool good in new[] { true, false })
+			{
+				var r = Build(t, ItemId.Latte, 3, p);
+				r.Shell.SelectTab(StationShell.Tab.Milk);
+				foreach (var step in new[] { StepId.Grind, StepId.Tamp, StepId.Pull, StepId.Steam }) r.Run.Submit(new StepResult(step, 95));
+				r.Tick();
+				var ghost = r.Run.Pour.Ghost;
+				r.Milk.HoldPressed();
+				for (int i = 0; i < 600 && !r.Run.IsDone; i++)
+				{
+					r.Milk.SetPointer(good ? r.Milk.UnitToPx(ghost[Math.Min(ghost.Count - 1, i * ghost.Count / 300)]) : r.Milk.CupCentre + new Vector2(25, 25));
+					r.Tick();
+				}
+				double score = Score(r.Run, StepId.Pour);
+				string want = good ? MilkStation.PatternKey(p) : StationArtKeys.PartMilkCupTopR34Blob;
+				t.That(r.Run.IsDone && (good ? score >= 70 : score < 70) && r.Milk.CupKey == want, $"{p} {(good ? "good" : "sloppy")} pour (score {score:F0}) shows {want}");
+				Free(r);
+			}
+		}
 	}
 
 	private static double Score(CoffeeOrderRun run, StepId step) => run.Results.FirstOrDefault(x => x.Step == step).Score;
