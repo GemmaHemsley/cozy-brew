@@ -56,6 +56,43 @@ public partial class GameState : Node
 	/// <summary>Results of the day just played, for the Close screen. Reset (empty) on NewGame and AdvanceDay.</summary>
 	public DaySummary LastSummary { get; set; } = new DaySummary();
 
+	// ----- Stations (phase 2, WP-O) -----
+
+	/// <summary>Upgrades the player owns (each widens one station band). Reset on NewGame, kept across days. Buying is out of scope: use <see cref="SetUpgrade"/> (dev toggle).</summary>
+	public HashSet<StationUpgrade> OwnedUpgrades { get; } = new();
+
+	/// <summary>Relaxed mode (wider bands, ovens pause off the Oven tab). A setting: kept across NewGame.</summary>
+	public bool RelaxedMode { get; set; }
+
+	/// <summary>Quality of the pastries in the case, parallel to <see cref="Plan"/>'s counts. Reset every day.</summary>
+	public PastryStock PastryQuality { get; private set; } = new();
+
+	/// <summary>The one oven of the day, shared by every screen and ticked by the café loop (and Prep, at 4x). Recreated every day.</summary>
+	public Oven DayOven { get; private set; }
+
+	/// <summary>Band scaling for today: the week from <see cref="Day"/>, the owned upgrades and Relaxed mode.</summary>
+	public Difficulty CurrentDifficulty() => new(Day, OwnedUpgrades, RelaxedMode);
+
+	/// <summary>Dev toggle: own or drop an upgrade. The oven is rebuilt if it is empty so its Bake band follows the Oven light.</summary>
+	public void SetUpgrade(StationUpgrade upgrade, bool owned)
+	{
+		if (owned) OwnedUpgrades.Add(upgrade); else OwnedUpgrades.Remove(upgrade);
+		RebuildOvenIfEmpty();
+	}
+
+	/// <summary>Turns Relaxed mode on or off. The oven is rebuilt if it is empty so its band follows (a baking oven keeps its old bands).</summary>
+	public void SetRelaxed(bool relaxed)
+	{
+		RelaxedMode = relaxed;
+		RebuildOvenIfEmpty();
+	}
+
+	private void RebuildOvenIfEmpty()
+	{
+		bool empty = DayOven == null || (DayOven.Waiting.Count == 0 && DayOven.Slots.All(s => s == null));
+		if (empty) DayOven = new Oven(CurrentDifficulty());
+	}
+
 	private float _dayLengthSeconds = 360f;
 	private bool _initialised;
 	private readonly HashSet<ItemId> _unlocked = new();
@@ -122,6 +159,7 @@ public partial class GameState : Node
 			_hearts[regular] = 0;
 
 		_chatPoints.Clear();
+		OwnedUpgrades.Clear(); // RelaxedMode is a setting and stays
 		ResetDay();
 	}
 
@@ -130,6 +168,9 @@ public partial class GameState : Node
 	{
 		Plan = DayPlan.CreateDefault(Menu.AvailableOnDay(Day));
 		LastSummary = new DaySummary();
+		PastryQuality = new PastryStock();
+		StockPlanner.Sync(Plan, PastryQuality);
+		DayOven = new Oven(CurrentDifficulty());
 	}
 
 	/// <summary>Moves to the next day: stops and resets the clock and unlocks anything due.</summary>

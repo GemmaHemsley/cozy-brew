@@ -33,6 +33,23 @@ public partial class PrepScreen : Control
 	private HintBar _hint;
 	public HintBar Hint => _hint;
 
+	// ---- Prep baking (WP-O): batches of 4 are mixed and baked in the station shell (oven at 4x) and fill the pastry case ----
+	private List<MenuItem> _bakeable;
+	private int _bakeIndex;
+	private TextureRect _bakeIcon;
+	private Label _bakeName, _bakeStatus;
+	private Button _bakeButton, _relaxedButton;
+	private StationSession _session;
+	private StationSession _sessionToFree;
+	private Random _bakeRng = new();
+
+	/// <summary>True while the Prep batch shell is open (the rest of the screen is hidden).</summary>
+	public bool BakingOpen => _session != null;
+	public StationSession ActiveSession => _session;
+	public string BakeStatusText => _bakeStatus?.Text ?? "";
+	public string BakePastryName => _bakeName?.Text ?? "";
+	public bool RelaxedButtonOn => _gs.RelaxedMode;
+
 	/// <summary>True while the grind overlay is up (the rest of the screen is locked).</summary>
 	public bool GrindOpen => _overlay != null && _overlay.Visible;
 	public DayPlan Plan => _plan;
@@ -61,6 +78,8 @@ public partial class PrepScreen : Control
 		_grindButton = Track(ScreenKit.AddButton(grindRow, "Grind", StartGrind, 48));
 		_grindStatus = new Label { Text = $"Default {Percent(_plan.GrindQuality)}", ThemeTypeVariation = CafeTheme.SecondaryLabel };
 		grindRow.AddChild(_grindStatus);
+		// Relaxed mode (wider bands, ovens pause off the Oven tab): a setting that stays across new games.
+		_relaxedButton = Track(ScreenKit.AddButton(grindRow, RelaxedText(), ToggleRelaxed, 72));
 
 		// Pastry case: a two-column grid so day 5's four pastries still fit under the 12 px text.
 		var caseHead = Row(stack);
@@ -74,6 +93,20 @@ public partial class PrepScreen : Control
 		foreach (var pastry in _gs.UnlockedItems.Where(i => i.Kind == ItemKind.Pastry))
 			AddPastryRow(grid, pastry);
 
+		// Bake a batch of 4 in the station shell: Mix, then Bake in the Oven tab (the prep oven runs 4x). Optional: the +/- buttons still work.
+		_bakeable = _gs.UnlockedItems.Where(i => i.Kind == ItemKind.Pastry).ToList();
+		var bakeRow = Row(stack);
+		bakeRow.AddChild(new Label { Text = "Bake batch", CustomMinimumSize = new Vector2(LabelWidth, 0) });
+		Track(ScreenKit.AddButton(bakeRow, "<", () => CycleBake(-1), 18));
+		_bakeIcon = new TextureRect { CustomMinimumSize = new Vector2(16, 16), StretchMode = TextureRect.StretchModeEnum.KeepCentered };
+		bakeRow.AddChild(_bakeIcon);
+		_bakeName = new Label { CustomMinimumSize = new Vector2(52, 0) };
+		bakeRow.AddChild(_bakeName);
+		Track(ScreenKit.AddButton(bakeRow, ">", () => CycleBake(1), 18));
+		_bakeButton = Track(ScreenKit.AddButton(bakeRow, "Bake x4", StartBatch, 52));
+		_bakeStatus = new Label { ThemeTypeVariation = CafeTheme.SecondaryLabel };
+		bakeRow.AddChild(_bakeStatus);
+
 		// Special
 		var specialRow = Row(stack);
 		specialRow.AddChild(new Label { Text = "Special", CustomMinimumSize = new Vector2(LabelWidth, 0) });
@@ -84,7 +117,8 @@ public partial class PrepScreen : Control
 		specialRow.AddChild(_specialName);
 		Track(ScreenKit.AddButton(specialRow, ">", () => CycleSpecial(1), 18));
 
-		_openButton = Track(ScreenKit.AddButton(stack, "Open shop", OpenShop, 88));
+		// "Open shop" shares the Special row: with the Bake row added, a row of its own would not fit 320x180 on day 1 (hint strip below).
+		_openButton = Track(ScreenKit.AddButton(specialRow, "Open shop", OpenShop, 76));
 
 		// Day-1 hint strip along the bottom edge; the centred panel gets the space above it.
 		var hintText = Hints.PrepText(_gs.Day);
@@ -99,11 +133,25 @@ public partial class PrepScreen : Control
 		BuildOverlay();
 		RefreshCase();
 		RefreshSpecial();
+		RefreshBake();
 		_openButton.GrabFocus(); // keyboard players can open at once; arrows move to the other controls
+	}
+
+	// _Process runs every frame. The shared day oven is ticked here in Prep (at 4x) so a batch bakes while you look at the Prep screen too.
+	public override void _Process(double delta) => Tick(delta);
+
+	/// <summary>Advances the prep oven and the batch shell. Public so the synchronous smoke suite can drive time.</summary>
+	public void Tick(double delta)
+	{
+		FreeClosedSession();
+		StationSession.TickDayOven(_gs, _session, delta, true);
+		_session?.Tick(delta);
+		if (_bakeStatus != null && _session == null) RefreshBake();
 	}
 
 	public override void _UnhandledInput(InputEvent @event)
 	{
+		if (BakingOpen) return; // the shell owns the keyboard and mouse while it is open
 		if (GrindOpen)
 		{
 			if (@event.IsActionPressed("cancel") && !@event.IsEcho())
@@ -129,7 +177,12 @@ public partial class PrepScreen : Control
 		return true;
 	}
 
-	public override void _ExitTree() => _overlayToken++; // a pending result timer becomes a no-op
+	public override void _ExitTree()
+	{
+		_overlayToken++; // a pending result timer becomes a no-op
+		CloseBatch(false);
+		FreeClosedSession();
+	}
 
 	// ---------------------------------------------------------------- layout helpers
 
@@ -254,6 +307,7 @@ public partial class PrepScreen : Control
 	public bool AdjustPastry(ItemId pastry, int delta)
 	{
 		bool ok = _plan.TrySetStock(pastry, _plan.GetStock(pastry) + delta);
+		StockPlanner.Sync(_plan, _gs.PastryQuality); // +/- stock is plain (quality 75); baked quality stays on the units that remain
 		RefreshCase();
 		// A disabled button cannot be used from the keyboard: hand focus to its partner so arrows/Z keep working.
 		if (_pastryRows.TryGetValue(pastry, out var r))
@@ -278,6 +332,90 @@ public partial class PrepScreen : Control
 		}
 	}
 
+	// ---------------------------------------------------------------- relaxed + baking
+
+	private string RelaxedText() => _gs.RelaxedMode ? "Relaxed: on" : "Relaxed: off";
+
+	public void ToggleRelaxed()
+	{
+		_gs.SetRelaxed(!_gs.RelaxedMode);
+		_relaxedButton.Text = RelaxedText();
+	}
+
+	private ItemId BakePastry => _bakeable.Count == 0 ? ItemId.Croissant : _bakeable[_bakeIndex].Id;
+
+	public void CycleBake(int direction)
+	{
+		if (_bakeable.Count == 0) return;
+		_lastBakeNote = null;
+		_bakeIndex = ((_bakeIndex + direction) % _bakeable.Count + _bakeable.Count) % _bakeable.Count;
+		RefreshBake();
+	}
+
+	/// <summary>Shows the chosen pastry, its case quality, and enables Bake only when the case can take (or upgrade) it.</summary>
+	private void RefreshBake()
+	{
+		if (_bakeable.Count == 0) return;
+		var item = Menu.Get(BakePastry);
+		_bakeName.Text = item.Name;
+		_bakeIcon.Texture = ArtCatalog.Get(item.ArtKey);
+		bool oven = _gs.DayOven.Waiting.Count > 0 || _gs.DayOven.Slots.Any(s => s != null);
+		_bakeButton.Disabled = BakingOpen || !StockPlanner.CanStock(_plan, item.Id);
+		if (_lastBakeNote != null) _bakeStatus.Text = _lastBakeNote;
+		else _bakeStatus.Text = oven ? "Oven busy" : $"Q{(int)Math.Round(_gs.PastryQuality.QualityOf(item.Id))}";
+	}
+
+	private string _lastBakeNote;
+
+	/// <summary>Opens the batch shell for the chosen pastry: Mix, Oven (and Order tab). No-op while another is open.</summary>
+	public void StartBatch()
+	{
+		if (BakingOpen || GrindOpen || _bakeable.Count == 0 || !StockPlanner.CanStock(_plan, BakePastry)) return;
+		FreeClosedSession();
+		_gs.DayOven.SpeedMultiplier = Oven.PrepOvenSpeed;
+		_session = StationSession.ForBatch(_gs, BakePastry, _bakeRng);
+		_session.OrderFinished += _ => CloseBatch(true);
+		_session.Cancelled += () => CloseBatch(true);
+		_session.BatchStocked += OnBatchStocked;
+		GetNode<Control>("Center").Visible = false; // hidden controls get no clicks: nothing under the shell can be pressed
+		if (_hint != null) _hint.Visible = false;
+		AddChild(_session);
+	}
+
+	private void OnBatchStocked(ItemId pastry, double quality, BatchStocking stocking)
+	{
+		_lastBakeNote = stocking.Added + stocking.Replaced == 0 ? "Case full" : $"+{stocking.Added + stocking.Replaced} Q{(int)Math.Round(quality)}";
+		_bakeStatus.Text = _lastBakeNote;
+		RefreshCase();
+	}
+
+	/// <summary>Hides the shell now and frees it on the next Tick; brings the Prep panel back.</summary>
+	private void CloseBatch(bool restore)
+	{
+		if (_session == null) return;
+		FreeClosedSession();
+		_session.Close();
+		_sessionToFree = _session;
+		_session = null;
+		if (!restore || !IsInsideTree()) return;
+		GetNode<Control>("Center").Visible = true;
+		if (_hint != null) _hint.Visible = true;
+		RefreshCase();
+		RefreshBake();
+		_openButton.GrabFocus();
+	}
+
+	private void FreeClosedSession()
+	{
+		if (_sessionToFree == null) return;
+		if (IsInstanceValid(_sessionToFree))
+		{
+			_sessionToFree.GetParent()?.RemoveChild(_sessionToFree);
+			_sessionToFree.Free();
+		}
+		_sessionToFree = null;
+	}
+
 	// ---------------------------------------------------------------- special
 
 	public void CycleSpecial(int direction)
@@ -299,7 +437,7 @@ public partial class PrepScreen : Control
 	/// <summary>The plan is already live in GameState.Plan; this just moves on to the Open screen.</summary>
 	public void OpenShop()
 	{
-		if (GrindOpen) return;
+		if (GrindOpen || BakingOpen) return;
 		ScreenKit.GoTo(Screen.Open);
 	}
 }

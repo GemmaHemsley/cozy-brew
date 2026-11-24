@@ -45,6 +45,12 @@ public partial class CafeScreen : Control
 		public string Name => Arrival.Customer.Name;
 	}
 
+	/// <summary>
+	/// True (the default) = drink orders and made-to-order pastries open the station shell (WP-O) and a walk-in pastry is served from stock.
+	/// False = the old flow: the BrewPanel timing bars for everything. Kept as the fallback; old smoke suites switch to it.
+	/// </summary>
+	public bool UseStations { get; set; } = true;
+
 	/// <summary>Test hook: how the screen changes screen. The smoke suite replaces it so no scene change happens.</summary>
 	internal Action<Screen> NavigateHook = ScreenKit.GoTo;
 
@@ -72,12 +78,16 @@ public partial class CafeScreen : Control
 	private Visit _dialogueOwner;
 	private Visit _focus;
 	private Visit _brewing;
+	private StationSession _session;          // the open station shell (WP-O), or null
+	private StationSession _sessionToFree;    // closed, hidden, freed at the start of the next Tick (never inside its own signal)
+	private bool Modal => _brew != null || _session != null;
 
 	// ---- public surface for the smoke suite (documented test hooks) ----
 	public DialogueBox Dialogue => _dialogue;
 	public HintBar Hint => _hint;
 	public OpenHintStep HintStep => _hintStep;
 	public BrewPanel ActiveBrew => _brew;
+	public StationSession ActiveSession => _session;
 	public CafeRoom Room => _room;
 	public DaySummary Summary => _summary;
 	public int ScheduleCount => _schedule.Count;
@@ -85,6 +95,9 @@ public partial class CafeScreen : Control
 	public bool Finished => _finished;
 	public int TicketCount => _tickets.Count;
 	public int WalkedOutCount => _summary.WalkedOut;
+
+	/// <summary>Test hook: puts a scripted arrival at the door now, so a smoke suite can script exactly which customers order what.</summary>
+	public void EnqueueArrivalForTests(Arrival arrival) => _atDoor.Enqueue(arrival);
 
 	public override void _Ready()
 	{
@@ -94,6 +107,8 @@ public partial class CafeScreen : Control
 		_summary = new DaySummary();
 		_gs.LastSummary = _summary;
 		_rng = new Random(_gs.Day * 7919 + 13);
+		StockPlanner.Sync(_plan, _gs.PastryQuality); // quality record matches today's counts (Prep may have set them directly)
+		_gs.DayOven.SpeedMultiplier = 1;            // Prep ran it at 4x
 
 		// "Seed from day": the same day number always gets the same schedule.
 		var available = _gs.UnlockedItems.ToList();
@@ -157,6 +172,11 @@ public partial class CafeScreen : Control
 	{
 		if (_finished) return;
 
+		FreeClosedSession();
+		// One oven for the whole day, ticked here so it keeps baking in the café view and on every station tab.
+		StationSession.TickDayOven(_gs, _session, delta, false);
+		_session?.Tick(delta);
+
 		while (_nextArrival < _schedule.Count && _schedule[_nextArrival].TimeSeconds <= _gs.ClockSeconds)
 			_atDoor.Enqueue(_schedule[_nextArrival++]);
 		while (_atDoor.Count > 0 && _slots.HasFree)
@@ -177,6 +197,11 @@ public partial class CafeScreen : Control
 					if (_dialogueOwner == v) _dialogue.SetPatience(v.Patience.Remaining);
 					if (v.State == VisitState.Brewing && _brew != null && _brew.StepCount > 0 && v.Ticket != null)
 						v.Ticket.SetProgress((double)_brew.StepIndex / _brew.StepCount);
+					if (v.State == VisitState.Brewing && _brewing == v && _session != null)
+					{
+						_session.SetPatience(v.Patience.Remaining); // patience keeps draining while the player works at the stations
+						v.Ticket?.SetProgress(_session.Required.Count == 0 ? 0 : (double)_session.Results.Count / _session.Required.Count);
+					}
 					if (v.Patience.Expired) Walkout(v);
 					break;
 				case VisitState.Served:
@@ -199,7 +224,7 @@ public partial class CafeScreen : Control
 	{
 		bool waiting = false;
 		foreach (var v in _visits) if (v.State == VisitState.Waiting) { waiting = true; break; }
-		var step = Hints.OpenStep(_gs.Day, _brew != null, _dialogueOwner is { State: VisitState.Ordering },
+		var step = Hints.OpenStep(_gs.Day, Modal, _dialogueOwner is { State: VisitState.Ordering },
 			_dialogueOwner is { State: VisitState.Served }, waiting, _summary.Served);
 		if (step == _hintStep) return;
 		_hintStep = step;
@@ -290,7 +315,7 @@ public partial class CafeScreen : Control
 
 	private void OpenOrder(Visit v)
 	{
-		if (v.State != VisitState.Waiting || _brew != null) return;
+		if (v.State != VisitState.Waiting || Modal) return;
 		// Only one conversation at a time: an unfinished order goes back to waiting, a served customer says goodbye.
 		if (_dialogueOwner != null)
 		{
@@ -333,17 +358,92 @@ public partial class CafeScreen : Control
 			Walkout(v); // out of stock (the schedule never orders more than the stock, so this is a safety net)
 			return;
 		}
-		v.State = VisitState.Brewing;
-		_brewing = v;
+		// A pastry leaves the case now (stock and its quality record stay in step); a special is still bounded by stock (P9).
+		double stockQuality = v.Item.Kind == ItemKind.Pastry ? _gs.PastryQuality.Take(v.Item.Id) : PastryStock.DefaultStockQuality;
+		OrderRoute? route = UseStations ? OrderRouting.For(v.Item.Id, _plan.IsSpecial(v.Item.Id)) : null;
+
 		_dialogueOwner = null;
 		_dialogue.Hide();
 		_dialogue.SetButtons(false, false);
+
+		if (route == OrderRoute.FromStock)
+		{
+			// Walk-in pastry from the case: no minigame; the tip accuracy is the stock quality / 100 (GAME_RULES: supersedes 1.0).
+			Serve(v, QualityMap.ToAccuracy(stockQuality), Stars.None);
+			return;
+		}
+
+		v.State = VisitState.Brewing;
+		_brewing = v;
+		if (route != null) { StartSession(v, route.Value); return; }
 
 		// BrewPanel is modal while brewing; we free it when it finishes. Add to the tree first, then Begin.
 		_brew = GD.Load<PackedScene>("res://scenes/brew/BrewPanel.tscn").Instantiate<BrewPanel>();
 		_brew.BrewFinished += accuracy => OnBrewFinished(v, accuracy);
 		_ui.AddChild(_brew);
 		_brew.Begin(v.Item, _plan.GrindQuality, _gs.Day);
+	}
+
+	/// <summary>Opens the station shell for a drink or a made-to-order pastry. The shell is a child of the UI layer like the old BrewPanel.</summary>
+	private void StartSession(Visit v, OrderRoute route)
+	{
+		FreeClosedSession();
+		_session = route == OrderRoute.CoffeeStations
+			? StationSession.ForDrink(_gs, v.Item.Id, v.Name, _rng)
+			: StationSession.ForPastryOrder(_gs, v.Item.Id, v.Name, _rng);
+		_session.OrderFinished += outcome => OnSessionFinished(v, outcome);
+		_session.Cancelled += () => OnSessionCancelled(v);
+		_hint.MouseFilter = MouseFilterEnum.Ignore; // the day-1 hint bar sits under the shell and would swallow clicks (and the grind's hold) in its strip
+		_ui.AddChild(_session); // _Ready builds the shell and its screens
+		_session.SetPatience(v.Patience.Remaining);
+	}
+
+	private void OnSessionFinished(Visit v, OrderOutcome outcome)
+	{
+		if (v.State != VisitState.Brewing || _brewing != v) return;
+		FreeBrew();
+		Serve(v, outcome.Accuracy, outcome.Stars);
+	}
+
+	/// <summary>"Cancel order": the customer goes back to waiting with their ticket; a pastry taken for a special goes back in the case.</summary>
+	private void OnSessionCancelled(Visit v)
+	{
+		if (v.State != VisitState.Brewing || _brewing != v) return;
+		if (v.Item.Kind == ItemKind.Pastry)
+		{
+			_plan.TrySetStock(v.Item.Id, _plan.GetStock(v.Item.Id) + 1);
+			StockPlanner.Sync(_plan, _gs.PastryQuality);
+		}
+		FreeBrew();
+		v.State = VisitState.Waiting;
+	}
+
+	/// <summary>Hides the shell now and frees it at the start of the next Tick (freeing a node inside its own button signal is unsafe).</summary>
+	private void CloseSession()
+	{
+		if (_session == null) return;
+		FreeClosedSession();
+		_session.Close();
+		_hint.MouseFilter = MouseFilterEnum.Stop; // clicking the hint dismisses it again
+		_sessionToFree = _session;
+		_session = null;
+	}
+
+	private void FreeClosedSession()
+	{
+		if (_sessionToFree == null) return;
+		if (IsInstanceValid(_sessionToFree))
+		{
+			_sessionToFree.GetParent()?.RemoveChild(_sessionToFree);
+			_sessionToFree.Free();
+		}
+		_sessionToFree = null;
+	}
+
+	public override void _ExitTree()
+	{
+		CloseSession();
+		FreeClosedSession();
 	}
 
 	private void OnBrewFinished(Visit v, double accuracy)
@@ -356,16 +456,20 @@ public partial class CafeScreen : Control
 	private void FreeBrew()
 	{
 		_brewing = null;
+		CloseSession();
 		if (_brew != null && IsInstanceValid(_brew)) _brew.QueueFree();
 		_brew = null;
 	}
 
-	private void Serve(Visit v, double accuracy)
+	private void Serve(Visit v, double accuracy, Stars stars = Stars.None)
 	{
 		var tip = TipCalculator.Calculate(v.Item, v.Patience.Remaining, accuracy, v.Arrival.Mood, _plan.IsSpecial(v.Item.Id));
 		_gs.AddCoins(tip.Total);
 		_summary.RecordServed(tip);
 		AudioHooks.Instance?.PlaySfx(SfxId.CoinGain);
+		// Three stars on a regular's order = +1 chat point (GAME_RULES "Regular bonus", P4). Every customer is a regular for now.
+		bool friendBonus = FriendshipRule.EarnsChatPoint(stars, true);
+		if (friendBonus) _gs.AddChatPoint(v.Arrival.Customer.Regular);
 
 		v.State = VisitState.Served;
 		v.Timer = LingerSeconds;
@@ -375,7 +479,8 @@ public partial class CafeScreen : Control
 
 		_dialogueOwner = v;
 		string thanks = ChatLines.ThanksLine(v.Arrival.Customer, v.Arrival.Mood, _rng);
-		_dialogue.Show(v.Name, $"{thanks} (+{tip.Total} coins)");
+		string starText = stars switch { Stars.None => "", Stars.One => ", 1 star", _ => $", {(int)stars} stars" };
+		_dialogue.Show(v.Name, $"{thanks} (+{tip.Total} coins{starText}){(friendBonus ? " +1 friend point" : "")}");
 		_dialogue.SetPatience(v.Patience.Remaining);
 		_dialogue.SetButtons(false, true);
 	}
@@ -433,7 +538,7 @@ public partial class CafeScreen : Control
 			foreach (var v in _visits) // leftmost waiting customer (lowest slot), without allocating
 				if (v.State == VisitState.Waiting && (_focus == null || v.Slot < _focus.Slot)) _focus = v;
 		}
-		bool modal = _brew != null || _dialogueOwner != null;
+		bool modal = Modal || _dialogueOwner != null;
 		_marker.Visible = _focus != null && !modal;
 		if (_marker.Visible)
 		{
@@ -454,7 +559,7 @@ public partial class CafeScreen : Control
 
 	public override void _UnhandledInput(InputEvent @event)
 	{
-		if (_finished || _brew != null || SceneRouter.Instance?.IsTransitioning == true) return;
+		if (_finished || Modal || SceneRouter.Instance?.IsTransitioning == true) return;
 
 		if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
 		{
