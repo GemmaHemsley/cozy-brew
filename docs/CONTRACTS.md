@@ -490,6 +490,71 @@ public static class FriendshipRule { public static bool EarnsChatPoint(Stars sta
 public sealed class PastryStock { public double QualityOf(ItemId p); public void AddBatch(ItemId p, int count, double quality); public void SetPlain(ItemId p, int count); public double Take(ItemId p); public void Clear(); }
 public static class OrderRouting { public static OrderRoute For(ItemId item, bool isSpecial); }   // enum OrderRoute { CoffeeStations, BakeryMadeToOrder, FromStock }
 // scripts/stations/session/StationSession.cs (NOT under integration/, which the test project compiles):
-public partial class StationSession : Node { /* Godot part: builds the shell, screens, the day's Oven; ticks it; exposes Finished(OrderScore, Stars) */ }
+public partial class StationSession : Node { /* Godot part: builds the shell, screens, the day's Oven; ticks it; exposes Finished(OrderScore, Stars) (real code: OrderFinished(OrderOutcome), see Deviations after WP-H to WP-O) */ }
 ```
 `GameState` additions: `HashSet<StationUpgrade> OwnedUpgrades` (reset in `NewGame`, kept across days; dev toggle `SetUpgrade`), `bool RelaxedMode` (kept across `NewGame`), `PastryStock PastryQuality` (reset each day), `Oven DayOven` (recreated each day), `Difficulty CurrentDifficulty()`; all reset alongside `Plan`/`LastSummary`. Buying upgrades is out of scope. Smoke and tests per the WP-O prompt.
+
+## Deviations recorded after merging WP-H to WP-O
+Source: `docs/reports/WP-H.md` to `WP-O.md` (including their "Review fixes"). The signatures above are the intended API; the code differs in the ways below. Items marked **(check)** look like things you may want to decide on rather than settled design.
+
+**WP-H (contracts, rules, art keys)**
+- `OrderScore` as a property name was renamed `FinalScore` on `CoffeeOrderRun`, `BakeryOrderRun` (and `BatchBake.Quality` is its own name), because a property called `OrderScore` would shadow the `OrderScore` class.
+- `ToppingKind` gained `Berries`; exactly one topping is scored per order (Cake = Berries, frosting is cosmetic). Place coordinates are normalised 0..1 over the pastry sprite.
+- `CozyBrew.Tests.csproj` got two globs (`scripts/stations/logic/**`, `scripts/stations/integration/**`), a one-line deviation from the WP-E ownership of that file.
+- `StationSession` lives in `scripts/stations/session/`, never in `integration/`, because the test project compiles `integration/` and the session is a Godot node.
+- Iced coffee uses Grind, Tamp, Pull (no milk or ice step) although the menu says cold brew + ice + milk **(check)**. Flat white and cappuccino foam targets exist as constants but those drinks are not on the menu.
+- The v2 art pack replaced the first pack (see art/ART_MANIFEST.md); `StationArtKeys` holds 128 assets and anchor names follow `layout.json`.
+
+**WP-I (core logic)**: no contract deviations.
+- Choices: `Band` is a hand-written readonly record struct (constructor swaps reversed Min/Max, no `Deconstruct`); `Band.Scale` with NaN or factor <= 0 gives a zero-width band at the centre; `Difficulty.WeekOf` treats day < 1 as week 0; `OrderScore.Weights` is a read-only wrapper and `Compute` clamps scores and treats a duplicate `required` entry as one step; `TracePath` with an empty ghost has Coverage 0 and Spill 1 (if samples).
+
+**WP-J (coffee logic)**
+- `WhiskModel` uses `StirTracker(WhiskPerCircle)`; the shot `Window` is `Difficulty.Apply(Pull, 25..30)` then the dose/tamp shift, and `TigerEnd` is not scaled (contract wins over prompt).
+- Extras: `TampModel.PressureBand`, static `TampModel.QualityOf(score)`, `WhiskModel.Clumped/FullCircles`, `PourModel.IsFull`, `SteamModel.BubblyFraction`; the `CoffeeOrderRun` constructor throws for pastries and the `TampModel` constructor throws on a null rng.
+- `Steer(dx, dy)` sets this frame's input and is consumed by the next `Tick`, so callers must re-send it every frame while a key is held.
+- `ShotModel.Stage` includes the Channel flicker (returns Blonde on a flicker frame); `Flickering` is the state flag. `CoffeeOrderRun.Current` returns the last step once done; `FinalScore` throws `InvalidOperationException` until done. Dose comes from `Grind.Grams` and tamp quality from the submitted Tamp score.
+- Steam Bubbly is proportional (`BubblyFraction`: foam made below depth 0.05, foam score x (1 - 0.5 x fraction)), not latched. Zero foam reports Cold.
+- **Whisk has no Tough cap**: past `ClumpedFrom` 0.9 it only uses the band falloff, while Mix caps at `ToughMaxScore` 30 **(check; tune after playtest)**. Under Relaxed the tamp ring (7 px) is larger than the level half-size (4.5 px), so the level score is always 100 (accepted).
+
+**WP-K (bakery logic)**
+- No nullable annotations in the project, so `BakeSlot?` is written `BakeSlot` (null still means an empty slot). `BakeSlot` has get-only properties; `Fraction` is clamped to 1.
+- `BakeryOrderRun.FinalScore` and `BatchBake.Quality` throw until done; `BatchBake.MixQuality` (double?) was added for `Oven.Insert`; the `BatchBake` constructor's `rng` is unused.
+- **`Oven.GoldenBand` is clamped to 0.35..0.93** (Under start and Burnt start) so Relaxed + Oven light cannot overlap Burnt; `BakeSlot.Stage` follows it (Golden from `GoldenBand.Min`, set from the oven at Insert), so a 100-scoring pastry is never Under. Added `Oven.ScoreAt(fraction)` and the `WaitingItem` record.
+- `Oven.Tick` is one clamped add (`Elapsed = min(Seconds, Elapsed + dt x SpeedMultiplier)`); NaN or non-positive dt is a no-op; infinity clamps to `Seconds`. No substeps.
+- **`MixModel.ToughMaxScore` = 30**: a Tough bowl (Value >= max(0.90, Band.Max)) never scores above 30 (falloff alone gave about 50). Bowl state Smooth covers 0.78..0.90 (the gap in the original rules table).
+- `Oven.Enqueue` never auto-inserts; the player (or WP-O) calls `InsertFromWaiting`. Drizzle and place radii use `Difficulty.ScaleRadius(StepId.Top, ...)`. `ToppingModel.DustRatePerSecond` 0.25, `DrizzleGhostPoints` 24, `PlaceJitter` 0.05 are assumptions. Extra accessors: `SpotsHit`, `ExtraClicks`, `DustBand`.
+
+**WP-L (shell and widgets)**
+- `TicketPanel`, `StepTracker`, `InstructionPanel` derive from `PanelContainer` (a `Control`), same API. `StationShell` is a fixed 320x180 `Control` (the viewport already scales by whole numbers); `IntegerScaleFor(Vector2)` exists for other hosts.
+- `AddScreen`: any `Control` is accepted for `Tab.Order` (Bind only if it implements `IStationScreen`); a non-`IStationScreen` on a station tab, `null`, or a second screen on one tab throws. The shell changes its own background per tab (no background API) and does not set tab alerts by itself (WP-O drives `Tabs.SetAlert`).
+- Layout: ticket is two rows at most 84x32 (about 8 characters per row with icon, 11 without; long names are clipped, WP-O shortens "Croissant" to "Croiss." and "Iced coffee" to "Iced"); tracker 12 px high; `InstructionPanel.SetCompact(bool)` gives Mix a one-row strip at y146 (`StationShell.InstructionsRectFor(tab)`), other tabs 45 px at y119; `KeyChip.ChipHeight` 16.
+- **StationShell MouseFilter**: the root keeps the default `MouseFilter.Stop`, so a left click never reaches the screens' `_UnhandledInput` (`station_hold` includes left mouse). WP-O works around it by setting `Shell.MouseFilter = Ignore` on its own instance; WP-L may later set it in its constructor **(check)**. Screens must handle `station_hold` only while their tab is current and prefer `_UnhandledInput`.
+- No `scenes/stations/widgets/*.tscn`: widgets are code-only. Extras (test hooks): `CycleTab`, `ScreenOf`, `ScreenSlot`, `Background`, `TabsBar.Press/SetSelected/HasAlert/IsEnabled/IsSelected`, `StationLayout.Parse(json)` (throws `FormatException` naming the missing key).
+- **No nested Godot script classes.** A private nested `partial class Marker : Control` made Godot-mono log "Handle is not initialized" when freed natively; it is the top-level `StepMarker`. Keep every Godot script class top-level, one per file. In a synchronous smoke, free removed children with `Free()`, not `QueueFree()`.
+- `DummyStationScreen` moved to `scripts/dev/`.
+
+**WP-M (coffee screens)**
+- `EspressoStation` and `MilkStation` derive from a shared abstract `CoffeeStationBase : Control, IStationScreen`; helper top-level Controls `PitcherView`, `SteamPuffs`, `TampBubbleView`, `PourCupView`.
+- `Setup` with a run that lacks the screen's steps is allowed: the screen says "nothing to do here" and never raises `Finished`.
+- The pour pattern art is recognised by comparing the run's ghost with each `PourPattern`'s ghost, because `CoffeeOrderRun` does not expose its pattern **(check; a `CoffeeOrderRun.Pattern` property would be cleaner)**. Whisk reuses the thermometer and cup rects and the `part_mix_whisk` art.
+- Pull pauses while its tab is not active (and its 6 s auto-stop after the tiger end only runs while active); leaving mid-Tamp finishes the tamp, leaving mid-Grind/Steam releases without finishing.
+- Public test hooks on `CoffeeStationBase`: `HoldPressed`, `HoldReleased`, `SetSteer`, `SetPointer`, `Stage`, `HasWork`, `IsFinished`, `Active`, `Pointer`; plus key/cup helpers on each screen. Steam wand: a real mouse move drives the depth, arrows drive it until the mouse moves again.
+
+**WP-N (bakery screens)**
+- **`OvenStation.Finished` is never raised.** The event is inherited and kept, but bake results come only from `oven.Pulled` (`BakeSlot.OrderId`). Do not subscribe to it.
+- **The drizzle guide is `ToppingModel.Ghost`**, not `layout.json`'s `drizzle_path_muffin` (the model scores against its own random ghost); `StationLayout.DrizzlePathMuffin` is unused. The guide is drawn by `TopOverlay`; `TraceView` draws the player's line; `PartTopHeldTool` is unused.
+- Hero pastry for non-muffins is the `golden` 16 px sprite scaled 4x regardless of how it baked (the muffin has real hero art). Sprinkles are selectable but decorative.
+- Input is polled in `Tick` between `Enter` and `Exit`; the click that selects the tab is swallowed. Done is a 52x16 button (Mix (258,124), Top (262,17)) or `confirm`. Keyboard backup: arrows/WASD move the pointer at 90 px/s, Space holds (not covered by smoke; needs a windowed playtest).
+- Mix: stir pointer paths are resampled every 3 px, y is scaled by rx/ry so the ellipse is a perfect circle for `StirTracker`; shelf items the recipe still needs show a Lamplight pip. The Oven screen shows at most two waiting batters plus "+N".
+- Test hooks: `ScriptedInput`, `SetPointer`, `SetDown`, `Done()`, `IsActive`, `DoneButtonVisible()`, `DoneButtonPosition()`, `ShellInstruction()`, read-only state (`BowlKey`, `SlotKey`, `RackKey`, ...).
+
+**WP-O (integration)**
+- **`StationSession` raises plain C# events, not `Finished(OrderScore, Stars)`**: `OrderFinished(OrderOutcome)` with `OrderOutcome(Score, Stars, Accuracy)`, `Cancelled`, and `BatchStocked(ItemId, double, BatchStocking)` (payloads are not Godot Variants). Built through `StationSession.ForDrink/ForPastryOrder/ForBatch` (`SessionKind`). Its public screen properties are test hooks, as is `CafeScreen.EnqueueArrivalForTests`.
+- Serving is explicit: the Order tab opens when the last step is in and the player presses Serve (or Z/Enter). "Cancel order" (Leave for a batch) is an addition; cancelling discards progress and returns the customer to waiting.
+- `PastryStock.AddBatch(p, count, quality, replacing = 0)` has an extra optional parameter; `Take` returns the average quality and decrements; `SetPlain(p, count)` sets the total (extra units plain Q75); `QualityOf` exists. New Godot-free types not in the contract: `StockPlanner` (+ `BatchStocking`), `BatchQuality`, `OrderOutcome`, `OrderEvaluator`, `PourUnlocks`, `OvenPolicy`, `TicketText`. `OrderTab` and `PatienceStrip` (plus `StationSession`) are the Godot types in `scripts/stations/session/`.
+- `StockPlanner.ApplyBatch` fills free room with any quality and replaces older units only if the batch quality is strictly higher than the current average (review fix); `StockPlanner.ReturnOne` returns a cancelled special as Q75, dropping the lowest-quality unit if the case is full.
+- **Made-to-order specials** (review fix): `StationSession.WaitingOnBake` makes `OvenPolicy.Speed` run the shared oven at `Oven.PrepOvenSpeed` (4x) and `OvenPolicy.PatienceDrains` pause that customer's patience until the pull. Mix and Top still cost patience.
+- Oven HUD icon in the café (`icon_clock`, 10x10 at x155 y6, `CafeScreen.OvenIconVisible`); the day-1 `HintBar` filter is set to Ignore while a session is open. `GameState.SetRelaxed`/`SetUpgrade` rebuild the oven (slots, waiting list, `Paused`, `SpeedMultiplier` copied); call them outside a session (a session subscribes to the old instance).
+- `GameState`: the added members are `OwnedUpgrades`, `SetUpgrade`, `RelaxedMode`, `SetRelaxed`, `PastryQuality`, `DayOven`, `CurrentDifficulty()` (as contracted); `RelaxedMode` survives `NewGame`, `OwnedUpgrades` survives `AdvanceDay`.
+- `CafeScreen.UseStations` (default true) keeps the old `BrewPanel` path for the old suites (`LoopSmoke`, `TutorialSmoke`, `ScreenshotTool` set it false). Prep layout: "Open shop" moved onto the Special row to fit the Bake row (min size 298 x 137).
+- Known stale items left alone (not WP-O files): `Hints` (Brewing hint says "click", Prep hint does not mention baking) and `CafeEconomySimulationTests` (pastry accuracy 1.0).

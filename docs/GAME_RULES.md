@@ -45,7 +45,7 @@ These are **starting values** so work packages aren't blocked. They are tuning k
 
 ## Money (`TipCalculator`)
 - `Sale` = item price (always paid on serving).
-- `quality` = `0.5 × patienceRemaining + 0.5 × accuracy`, both 0..1. Pastries have accuracy 1.0 (no brewing).
+- `quality` = `0.5 × patienceRemaining + 0.5 × accuracy`, both 0..1. Pastries have accuracy 1.0 (no brewing) in the MVP; with stations on, drinks use the station score / 100 and pastries use their stock quality / 100 (see Stations, "Prep versus to-order").
 - `Tip` = `round(price × quality × moodTipMultiplier × 0.75)` (round half away from zero), plus **+1** if the item is today's special.
 - Worked examples: Latte (4), perfect, Cheerful → 4×1×1.25×0.75 = 3.75 → **4**; Calm → **3**; quality 0 → **0**; Cookie (2), quality 0.5, Calm → 0.75 → **1**.
 - Starting coins 0. No spending in the MVP (shop is later).
@@ -83,7 +83,7 @@ On day 1 only (`Hints.IsTutorialDay`; there is no save, so first day = `GameStat
 ## Economy check (WP-F, unchanged by WP-G)
 `CafeEconomySimulationTests` plays whole days over the real spawner and `TipCalculator`. No tuning constant was changed in WP-F; WP-G's arrival-timing changes leave the numbers identical because earnings depend on who orders what, not when. WP-G also asserts a day-1 ceiling (perfect brews, 0.8 patience: 49.4 coins). Average coins per day (30 seeds, every customer served; accuracy / patience remaining): 0.7 / 0.6 earns 44, 57, 68, 78, 95 on days 1 to 5. A bad player (0.4 / 0.3) still earns every day (sales are always paid).
 
-## Stations (phase 2, WP-H)
+## Stations (phase 2, WP-H; built in WP-I to WP-O)
 Hands-on stations replace the single timing bar for drinks (coffee bar: Espresso and Milk screens) and add a bakery (Mix, Oven, Top). Every number below is a named constant in the package that implements it (class named in docs/CONTRACTS.md). "Game seconds" are seconds of the running café clock, i.e. real seconds while the day runs. All distances are in game pixels at 1x unless stated.
 
 ### Common
@@ -96,7 +96,7 @@ Hands-on stations replace the single timing bar for drinks (coffee bar: Espresso
 | Band shrink | each week shrinks every green band by `WeeklyShrink` = 5% of its base width, floor `MinBandScale` = 0.60 (reached in week 8) |
 | Upgrades | one band 25% wider each (`UpgradeScale` = 1.25), only on its own step: Grinder scale (Grind dose band), Levelling tamper (Tamp bubble ring radius), Thermometer clip (Steam temperature band), Oven light (Bake golden band) |
 | Relaxed mode | every band x `RelaxedScale` = 2; ovens pause while the player is not on the Oven tab. Applied after week shrink and upgrades |
-| Regular bonus | 3 stars on an order from a regular = +1 chat point (`GameState.AddChatPoint`, i.e. `ChatPointsPerHeart` = 3 points per heart). **Proposal**, needs approval (P4) |
+| Regular bonus | 3 stars on an order from a regular = +1 chat point (`GameState.AddChatPoint`, i.e. `ChatPointsPerHeart` = 3 points per heart). Implemented as proposed (`FriendshipRule`), pending your approval (P4) |
 
 Falloff widths (one per meter): Grind dose 4 g (`GrindFalloffGrams`); Tamp pressure 0.25 (`TampPressureFalloff`); Tamp level distance 6 px beyond the ring (`TampLevelFalloffPx`); Pull stop time 6 s (`PullFalloffSeconds`); Steam temperature 15 degC (`SteamTempFalloff`); Steam foam 0.5 cm (`FoamFalloffCm`); Whisk and Stir 0.25 (`StirFalloff`); Dust coverage 0.30 (`DustFalloff`).
 
@@ -120,9 +120,9 @@ Step weights (`OrderScore.Weights`): Grind 15, Tamp 20, Pull 25, Steam 20, Pour 
 
 **Steam** (`SteamModel`): hold to steam; wand depth 0 (surface) to 1 (deep), steered. Temperature starts `SteamStartTempC` 5, rises `SteamTempRate` 3.2 degC per second while held. Green `SteamBandMin` 55 to `SteamBandMax` 65 degC; scald above `SteamScaldC` 75. Depth < `StretchDepth` 0.2 = stretch (foam +`StretchFoamCmPerSecond` 0.12 cm/s); depth < `BubblyDepth` 0.05 = bubbly (big bubbles, foam score x `BubblyFoamFactor` 0.5); deeper = roll (foam turns silky, no new foam). State: Cold / Stretch / Silky / Bubbly / Scald. Foam targets (`FoamTargetCm`): latte 1.0, matcha 1.0, cocoa 0.5, flat white 0.5 and cappuccino 2.0 (not on the menu; constants kept for later); "extra foam" +`ExtraFoamCm` 0.5. `score = 0.5 x tempScore + 0.5 x foamScore` (`SteamTempWeight`, `SteamFoamWeight`).
 
-**Whisk** (matcha, `WhiskModel`): a stir meter like Mix's: each full circle adds `WhiskPerCircle` 0.08 x roundness; green `WhiskBandMin` 0.55 to `WhiskBandMax` 0.78; above 0.9 = clumped, score as Tough.
+**Whisk** (matcha, `WhiskModel`): a stir meter like Mix's: each full circle adds `WhiskPerCircle` 0.08 x roundness; green `WhiskBandMin` 0.55 to `WhiskBandMax` 0.78; above `ClumpedFrom` 0.9 = clumped (a flag only: unlike Mix there is no Tough score cap, the score keeps using the band falloff).
 
-**Pour** (`PourModel`): `TracePath` over the crema circle in unit coordinates (circle radius 1). Milk is only visible once the cup is `MilkVisibleFill` 50% full. `score = 100 x max(0, coverage - spill)` with `PourHitRadius` 0.12 and `PourSpillRadius` 0.20 (unit circle). Patterns: Blob (always), Heart, Tulip, Rosetta. Unlock rule (proposal P6): Heart at 2 hearts with any regular, Tulip at 4 hearts, Rosetta at 5 hearts with any regular, i.e. tied to friendship so they stay free; until WP-O wires it only Blob is offered.
+**Pour** (`PourModel`): `TracePath` over the crema circle in unit coordinates (circle radius 1). Milk is only visible once the cup is `MilkVisibleFill` 50% full. `score = 100 x max(0, coverage - spill)` with `PourHitRadius` 0.12 and `PourSpillRadius` 0.20 (unit circle). Patterns: Blob (always), Heart, Tulip, Rosetta. Unlock rule (P6, implemented by `PourUnlocks` in WP-O): the best pattern unlocked by the highest hearts of any regular is used: Heart at 2 hearts, Tulip at 4, Rosetta at 5, i.e. tied to friendship so they stay free; Blob otherwise.
 
 ### Bakery
 Step weights: Mix 30, Bake 40, Top 30. Pastry bake times (`PastryRecipes`, game seconds): Croissant 60, Muffin 75, Cookie 40, Cake 120.
@@ -135,14 +135,32 @@ Step weights: Mix 30, Bake 40, Top 30. Pastry bake times (`PastryRecipes`, game 
 
 ### Prep versus to-order (how the bakery fits `DayPlan`)
 Existing rules kept: case capacity 12 (`DayPlan.PastryCapacity`), stock per pastry, `TryTakePastry` on a walk-in order, pastry orders have no minigame.
-- **Prep baking (new, optional).** In Prep the player may bake a batch of one pastry: `BatchBake` of `BatchSize` 4 pastries runs Mix, then Bake (Top is skipped; batches are plain), producing one batch quality 0..100 and filling stock via `DayPlan.TrySetStock` up to capacity. During Prep the oven runs at `PrepOvenSpeed` 4x so a 60 s croissant takes 15 s (proposal P7). Skipping baking is allowed: the existing +/- stock buttons still work.
-- **Supersedes the MVP rule "pastries have accuracy 1.0"** (Money section, Orders): pastry accuracy is now the stock quality / 100 (P2). `CafeEconomySimulationTests` and the day-1 ceiling (49.4) still hold as upper bounds because accuracy <= 1; WP-O must update any test that assumes exactly 1.0.
-- **Quality of stock (proposal P1).** `DayPlan` stores counts only, and I do not change it. WP-O keeps a parallel `PastryStock` (in `scripts/stations/integration`) with a per-pastry running average batch quality 0..100. Stock added by the +/- buttons has quality `DefaultStockQuality` 75 ("store-bought"). A walk-in pastry order takes one from `DayPlan` and feeds `quality/100` as `accuracy` (the old rule fed 1.0, so a plain-stock pastry now tips 25% less on the accuracy half: flagged, P2).
-- **Specials (resolves conflict with the MVP rules, proposal P9).** A pastry special is ordered only while stock remains, exactly as before (the spawner is unchanged), but when ordered it is made to order (Mix, Bake, Top) and still decrements stock by one. Special variants ("warm cookie", "extra golden") do not exist yet; the special stays "any unlocked ItemId".
+- **Prep baking (optional).** In Prep the player may bake a batch of one pastry: `BatchBake` of `BatchSize` 4 pastries runs Mix, then Bake (Top is skipped; batches are plain), producing one batch quality 0..100 (`BatchQuality`) and filling stock through `StockPlanner`. During Prep the oven runs at `Oven.PrepOvenSpeed` 4x so a 60 s croissant takes 15 s (P7). Skipping baking is allowed: the existing +/- stock buttons still work.
+- **Replace rule (`StockPlanner.ApplyBatch`, review fix).** A new batch always fills free room in the case, whatever its quality. It replaces older units of the same pastry only if the batch quality is **strictly higher** than that pastry's current average quality in the case (`PastryStock.QualityOf`). Equal or lower quality adds only into free room and the rest of the batch is discarded (the Bake button is disabled when there is no room and none of that pastry). So a burnt Q10 batch never downgrades a full case of Q75 units. The default case is already 12/12, so on day 1 a baked batch replaces plain units only if it beats Q75.
+- **Supersedes the MVP rule "pastries have accuracy 1.0"** (Money section, Orders): pastry accuracy is now the stock quality / 100 (P2). `CafeEconomySimulationTests` and the day-1 ceiling (49.4) still hold as upper bounds because accuracy <= 1 (`CafeEconomySimulationTests` was left unchanged in WP-O: it still models pastries at accuracy 1.0 as a self-contained simulation, so it no longer mirrors the game for pastries; a plain-stock pastry is now 0.75).
+- **Quality of stock (P1).** `DayPlan` stores counts only. A parallel `PastryStock` (in `scripts/stations/integration`, held by `GameState.PastryQuality`, reset each day) keeps a per-pastry running average batch quality 0..100. Stock added by the +/- buttons (and surplus units beyond what was tracked, via `SetPlain`) has quality `DefaultStockQuality` 75 ("store-bought"). A walk-in pastry order takes one from `DayPlan` and `PastryStock.Take` returns the average quality, fed as `quality/100` as `accuracy` (the old rule fed 1.0, so a plain-stock pastry tips less: P2).
+- **Specials (P9, made to order; resolves the conflict with the MVP rules).** A pastry special is ordered only while stock remains, exactly as before (the spawner is unchanged), but when ordered it is made to order (Mix, Bake, Top through `BakeryOrderRun`) and still takes one item out of the case. Raw bake times (40 to 120 s) outlast a customer's patience (42 to 86 s), so (review fix of WP-O): while the batter is mixed and not yet pulled (`StationSession.WaitingOnBake`) the **whole shared oven** runs at 4x (`OvenPolicy.Speed`; any other batch in it speeds up too) and that customer's patience is **paused** (`OvenPolicy.PatienceDrains`). Bake becomes about cookie 10 s, croissant 15, muffin 19, cake 30. Mix and Top time still drain patience, other customers' patience is unaffected, drinks and walk-ins are unchanged. When the pull happens, or the order is cancelled or the customer leaves, speed returns to 1x and patience drains again.
+- **Cancelled special.** Cancelling returns the pastry to the case through `StockPlanner.ReturnOne` as a plain Q75 unit; if the case is full, it first drops one unit of the lowest-quality pastry present (possibly the same pastry), so the pastry is never lost.
+- **Oven alert in the café.** `CafeScreen` shows a small clock icon (`OvenPolicy.NeedsAttention`: a slot almost done, golden or burnt) so a batter left in the oven is noticed outside a station shell. Notification only.
+- Special variants ("warm cookie", "extra golden") do not exist yet; the special stays "any unlocked ItemId".
+
+### Station proposals P1-P9: status
+All nine were implemented in WP-O (or earlier) exactly as proposed in docs/reports/WP-H.md and are **implemented as proposed, pending your approval**; none has been signed off yet. Change the named constant or the rule here first if you disagree.
+| # | Proposal | Where it lives |
+|---|---|---|
+| P1 | `PastryStock` parallel to `DayPlan`, plain stock = Q75 | `PastryStock.DefaultStockQuality` |
+| P2 | Walk-in pastries tip on stock quality, not 1.0 | `CafeScreen.Serve` |
+| P3 | Under 40 points still pays the sale, tip from the unchanged formula | `QualityMap`, `TipCalculator` |
+| P4 | 3 stars on a regular = +1 chat point | `FriendshipRule` |
+| P5 | Whisk weight 20 | `OrderScore.Weights` |
+| P6 | Pour patterns by hearts: Heart 2, Tulip 4, Rosetta 5 | `PourUnlocks` |
+| P7 | Prep baking: batch of 4, Mix + Bake, 4x oven | `BatchBake`, `Oven.PrepOvenSpeed` |
+| P8 | Under-baked ramp 20 to 100 over 0.35..0.64 | `Oven.UnderRampStartScore` |
+| P9 | Special pastries made to order, bake at 4x with patience paused while waiting on the bake | `OvenPolicy`, `StationSession.WaitingOnBake` |
 
 ### Stations: tuning numbers added by the logic packages (WP-J, WP-K)
 - Oven: `GoldenBand` is clamped to 0.35..0.93; `BakeSlot.Stage` follows it (Golden from `GoldenBand.Min`), so a pastry that scores 100 never shows as Under.
-- Mix: a Tough bowl (stir >= 0.90) never scores above `ToughMaxScore` 30. Bowl state Smooth covers 0.78..0.90 (the gap the table left). Whisk (matcha) has no such cap: past 0.9 it just uses the band falloff (inconsistency, tune after playtest).
+- Mix: a Tough bowl (stir >= 0.90) never scores above `ToughMaxScore` 30. Bowl state Smooth covers 0.78..0.90 (the gap the table left). Whisk (matcha) has no such cap: past `ClumpedFrom` 0.9 it just uses the band falloff (inconsistency, tune after playtest).
 - Steam: foam green band half-width 0.1 cm; Bubbly is proportional (`BubblyFraction` = share of foam made below depth 0.05; foam score x (1 - 0.5 x fraction)), not latched.
 - Levelling tamper upgrade also widens the tamp pressure band (side effect of `Difficulty.Apply`), accepted.
 - Dust fills at `DustRatePerSecond` 0.25 per second of hover; `Oven.Tick` is one clamped add (no substeps).

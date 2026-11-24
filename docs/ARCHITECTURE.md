@@ -1,4 +1,4 @@
-# Architecture (MVP)
+# Architecture (MVP + phase 2 stations)
 
 Goal: a playable loop **Title → Prep → Open → Close → next day**. Friendship story scenes and decor are out of the MVP, but the data model leaves room for them (see the end).
 
@@ -14,9 +14,18 @@ Godot terms used here, for a C# developer: a **scene** (`.tscn`) is a saved tree
 | WP-C café world views (room, barista, cat, customer, ticket, dialogue box) | **Done** (merged into `integration`) |
 | WP-D brew (timing bar, brew panel, recipes) | **Done** (merged into `integration`) |
 | WP-E integration (the real loop, Prep, Close) | **Done** (merged into `integration`) |
-| WP-F tuning and polish | Done, pending merge (see docs/reports/WP-F.md; docs-keeper to finalise) |
+| WP-F tuning and polish | **Done** (merged) |
+| WP-G polish round 2 (12 px font, tutorial hints, brew clarity, 6 s first customer) | **Done** (merged) |
+| WP-H phase-2 contracts, rules, `StationArtKeys` | **Done** (merged) |
+| WP-I station core logic (`Band`, `Meter`, `TracePath`, `StirTracker`, `OrderScore`, `StarRating`, `Difficulty`) | **Done** (merged) |
+| WP-J coffee logic (`Grind/Tamp/Shot/Steam/Whisk/PourModel`, `CoffeeOrderRun`, `DrinkSteps`) | **Done** (merged) |
+| WP-K bakery logic (`MixModel`, `Oven`, `ToppingModel`, `BakeryOrderRun`, `BatchBake`, `PastryRecipes`) | **Done** (merged) |
+| WP-L station shell and widgets (`StationShell`, tabs, ticket, `MeterView`, `StationLayout`, `StationArt`) | **Done** (merged) |
+| WP-M coffee screens (`EspressoStation`, `MilkStation`) | **Done** (merged) |
+| WP-N bakery screens (`MixStation`, `OvenStation`, `TopStation`) | **Done** (merged) |
+| WP-O integration (`StationSession`, `OrderTab`, Prep baking, oven HUD icon) | **Done** (merged; manual playtest checklist in docs/reports/WP-O.md is still to be walked through by a human) |
 
-Verified on `integration` after merging A-E: `dotnet test` 97 passed; headless smoke `SMOKE OK (156 checks)`. No visual (windowed) check has been done yet; layouts are unverified by eye.
+Verified on `main` after merging WP-O (docs/reports/WP-O.md "Review fixes"): `dotnet build` 0 warnings / 0 errors; `dotnet test` **342 passed**; headless smoke **`SMOKE OK (624 checks)`**. Windowed screenshots exist for the station screens and Prep (docs/reports/WP-L..WP-O PNGs); the full playtest has not been signed off.
 
 ### Resolved in WP-E / still open
 Resolved:
@@ -68,10 +77,11 @@ scripts/cafe/view/   CafeRoom, Barista, Biscuit, Customer, OrderTicket, Dialogue
 scripts/brew/logic/  BrewStep, BrewRecipes, TimingBarMath, ...                     (Godot-free)
 scripts/brew/        BrewPanel, TimingBar
 scripts/screens/   ScreenKit, TitleScreen, PrepScreen, CafeScreen, CloseScreen
-scripts/ui/        CafeTheme, Hud
+scripts/ui/        CafeTheme, Hud, HintBar
+scripts/stations/  phase 2 stations (see the Stations section at the end)
 scripts/dev/       SmokeTest + one *Smoke.cs suite per package (not game code)
 scenes/            Title, Prep, Open, Close (.tscn)   scenes/actors  scenes/brew  scenes/ui  scenes/dev
-tests/CozyBrew.Tests/   xUnit, compiles only the Godot-free folders above
+tests/CozyBrew.Tests/   xUnit, compiles only the Godot-free folders above (plus scripts/stations/logic and scripts/stations/integration)
 ```
 Every class is `public partial class` (Godot nodes) with filename == class name. Global namespace (no `namespace` blocks).
 
@@ -83,19 +93,30 @@ Every class is `public partial class` (Godot nodes) with filename == class name.
 - **Audio:** fill in `AudioHooks`; call sites exist.
 - **Pour art, walk cycles, seated poses:** art not made; swap in via `ArtCatalog`.
 
-## Stations (phase 2, planned; see docs/CONTRACTS.md "Phase 2" and docs/GAME_RULES.md "Stations")
-Hands-on stations replace the single timing bar for drinks and add a bakery. Nothing here is built yet (WP-H wrote the docs and the art keys).
+## Stations (phase 2, built: WP-H to WP-O)
+Hands-on stations replace the single timing bar for drinks (coffee bar: Espresso and Milk screens) and add a bakery (Mix, Oven, Top). Rules and tuning numbers: docs/GAME_RULES.md "Stations"; APIs: docs/CONTRACTS.md "Phase 2" and its "Deviations recorded after merging WP-H to WP-O".
 
 ```
-Open screen ("Start brewing") ──► StationSession (WP-O) ──► StationShell (WP-L): ticket, step tracker, instructions, tabs
-   Tabs: Order (WP-O panel) · Espresso · Milk · Mix · Oven · Top      every screen stays alive; Tick(dt) runs for all of them
-   EspressoStation (WP-M)  Grind → Tamp → Pull       drives CoffeeOrderRun (WP-J)
-   MilkStation     (WP-M)  Whisk → Steam → Pour      drives CoffeeOrderRun (WP-J)
-   MixStation / OvenStation / TopStation (WP-N)       drive MixModel → Oven.Enqueue → shared Oven → ToppingModel (WP-K)
-Finished(StationStepScore list) ──► StepResults ──► OrderScore (WP-I) ──► stars + accuracy = score/100 ──► existing TipCalculator ──► coins, chat point
+Open screen ("Start brewing") ──► CafeScreen.OnStartBrewing ──► OrderRouting.For(item, isSpecial)
+   CoffeeStations     ──► StationSession.ForDrink          Espresso / Milk / Oven tabs, one CoffeeOrderRun shared by both screens
+   BakeryMadeToOrder  ──► StationSession.ForPastryOrder    today's special pastry: Mix -> Oven -> Top (BakeryOrderRun)
+   FromStock          ──► no shell: StockPlanner / PastryStock quality feeds the tip, no minigame
+Prep "Bake x4"        ──► StationSession.ForBatch           Mix -> Oven (BatchBake), result stocked via StockPlanner
+
+StationSession (scripts/stations/session) builds a StationShell (WP-L): ticket, step tracker, instructions, tabs
+   Tabs: Order (OrderTab) · Espresso · Milk · Mix · Oven · Top     every screen stays alive; Tick(dt) runs for all of them
+   EspressoStation / MilkStation (WP-M)   drive CoffeeOrderRun (WP-J)
+   MixStation / OvenStation / TopStation (WP-N)   MixModel -> Oven.Enqueue -> shared Oven -> ToppingModel (WP-K)
+Last step in ──► OrderTab shows per-step scores, score, stars, "Serve" ──► StationSession raises OrderFinished(OrderOutcome(Score, Stars, Accuracy))
+   ──► CafeScreen.Serve ──► QualityMap (score/100) ──► existing TipCalculator ──► coins; FriendshipRule: 3 stars on a regular = +1 chat point
 ```
-- **Logic is Godot-free and tested**: `scripts/stations/logic/core` (Band, Meter, TracePath, StirTracker, OrderScore, StarRating, Difficulty), `.../coffee`, `.../bakery`, `scripts/stations/integration`. Views and screens are Godot nodes with smoke tests. Godot nodes never live in a folder the test project compiles (`scripts/stations/session` holds `StationSession`).
-- **One Oven per day** (`GameState.DayOven`), ticked by the café loop on every screen, so baking continues while the player makes coffee. Relaxed mode pauses it off the Oven tab. In Prep it runs at 4x for batch baking that fills `DayPlan` stock (quality tracked in a parallel `PastryStock`).
-- **Art**: `art/stations/1x` sprites and `art/stations/screens` backgrounds, keys in `StationArtKeys`, registered with `ArtCatalog` by `StationArt.RegisterAll()`. Layout rectangles come from `layout.json` through `StationLayout` (file missing from the pack at WP-H time).
-- **Old brew path stays**: `BrewPanel`/`TimingBar` remain for the Prep grind and as fallback; only drink orders move to stations.
-- Folders added: `scripts/stations/{logic/core,logic/coffee,logic/bakery,integration,session,ui/shell,ui/widgets,ui/coffee,ui/bakery}`, `scenes/stations/{widgets,coffee,bakery}`.
+- **Godot-free logic, unit tested** (compiled by `tests/CozyBrew.Tests`): `scripts/stations/logic/{core,coffee,bakery}` and `scripts/stations/integration`: `QualityMap`, `FriendshipRule`, `OrderRouting`/`OrderRoute`, `OrderEvaluator`/`OrderOutcome`, `PourUnlocks`, `TicketText`, `BatchQuality`, `PastryStock` (per-pastry average quality 0..100 next to `DayPlan`'s counts), `StockPlanner` (puts a baked batch into the case; returns a cancelled special), `OvenPolicy` (pause in Relaxed mode, speed, patience rule, `NeedsAttention`, `IsBusy`). Godot nodes never live in a folder the test project compiles.
+- **`StationSession`** (`scripts/stations/session/`, a Godot `Node`): built by `ForDrink` / `ForPastryOrder` / `ForBatch` (`SessionKind`). It owns the shell and all five station screens, wires `CoffeeOrderRun`/`BakeryOrderRun`/`BatchBake`, subscribes to `oven.Pulled` (bake scores come from there, not from `OvenStation.Finished`), and reports through plain C# events `OrderFinished(OrderOutcome)`, `Cancelled`, `BatchStocked`. `WaitingOnBake` is true while a made-to-order batter is mixed and not yet pulled; the static `TickDayOven` is how the café and Prep tick the shared oven. `OrderTab` (Order tab panel with Serve and Cancel order / Leave) and `PatienceStrip` (thin patience bar along the top edge of the shell) are its helpers.
+- **One `Oven` per day** (`GameState.DayOven`, rebuilt each day; `SetRelaxed`/`SetUpgrade` rebuild it keeping slots). `CafeScreen.Tick` and `PrepScreen.Tick` tick it every frame through `OvenPolicy`, so baking continues on every tab and in the plain café view. Relaxed mode pauses it off the Oven tab. It runs at 4x in Prep and, for the whole shared oven, while a made-to-order special waits on its bake (the customer's patience is paused for that wait only).
+- **Oven HUD icon**: `CafeScreen` shows a 10x10 `icon_clock` (Lamplight, at x155 y6, not clickable, `OvenIconVisible`) when `OvenPolicy.NeedsAttention` (a slot almost done, golden or burnt), so a forgotten batch is noticed outside a shell.
+- **`CafeScreen.UseStations`** (default true): `false` keeps the old `BrewPanel`/`TimingBar` drink flow. `LoopSmoke`, `TutorialSmoke` and `ScreenshotTool` set it to false because they drive the old panel. `BrewPanel` also stays for the Prep grind.
+- **Prep** gains a "Bake batch" row (pastry picker plus "Bake x4"), a "Relaxed: off/on" toggle on the grind row, and "Open shop" moved onto the Special row to fit (minimum size 298 x 137).
+- **GameState additions**: `OwnedUpgrades`, `SetUpgrade`, `RelaxedMode`, `SetRelaxed`, `PastryQuality`, `DayOven`, `CurrentDifficulty()`.
+- **Art**: `art/stations/1x` sprites, `art/stations/screens/<name>_bg.png` backgrounds and `art/stations/stations/<station>/*.png` moving parts; keys in `StationArtKeys` (in `scripts/art/ArtKeys.cs`), registered with `ArtCatalog` by `StationArt.RegisterAll()`. Layout rectangles come from `art/stations/stations/layout.json` through `StationLayout`. See art/ART_MANIFEST.md.
+- Folders: `scripts/stations/{StationArt,StationLayout}.cs`, `scripts/stations/{logic/core,logic/coffee,logic/bakery,integration,session,ui/shell,ui/widgets,ui/coffee,ui/bakery}`, `scenes/stations/{StationShell.tscn,coffee,bakery}` (widgets are code-only, no `scenes/stations/widgets`). Smoke suites: `StationShellSmoke`, `CoffeeStationSmoke`, `BakeryStationSmoke`, `StationIntegrationSmoke`.
+- Known gaps: stale day-1 hints (`Hints`: the Brewing hint still says "click" and the Prep hint does not mention baking); `CafeEconomySimulationTests` still feeds pastries accuracy 1.0; buying upgrades is out of scope (dev toggle only).

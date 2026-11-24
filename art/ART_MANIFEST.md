@@ -9,6 +9,7 @@ Measured with a script (Pillow) on 2026-11-15. All sizes are **actual PNG dimens
 - Imports: all 41 use lossless compression (`compress/mode=0`), no mipmaps. Project default texture filter is Nearest (`default_texture_filter=0`).
 - Characters, props and items have the **feet / base on the bottom row** of the file. Use a bottom-centre origin when placing them.
 - `bg_cafe_reference.png` is **missing** (reference only, not needed to build the room).
+- The phase 2 **stations pack v2** lives separately in `art/stations/` (88 sprites, 5 backgrounds, 35 parts; see "Stations pack v2" below). The counts above cover only the top-level `art/*.png` café set.
 
 ## Characters (16x24, one frame per file)
 
@@ -92,6 +93,32 @@ Customer to cast mapping is **not stated anywhere**. Inferred from file names, p
 ## Fonts
 
 `art/fonts/Pixelify_Sans/` holds the variable TTF plus `static/` Regular, Medium, SemiBold, Bold. The variable font's import has `antialiasing=0` (good) but `hinting=3` and `subpixel_positioning=4` (auto). See flags.
+
+## Stations pack v2 (`art/stations/`, phase 2)
+Measured with Pillow when this section was written (docs refresh after WP-O). Same rules as the café art: 1 px = 1 game pixel, palette colours, Espresso outlines, nearest filtering, whole-number scaling only. The pack's own `art/stations/README.md` describes how `build2.py` regenerates it (needs Pillow). All files have `.import` files and `ArtCatalog` registers them through `StationArt.RegisterAll()`; code never loads these paths directly.
+
+**Layout**
+```
+art/stations/
+  1x/ , 4x/            88 sprites each, native size and a 4x preview. Naming <group>__<state>.png
+  strips/              11 labelled strips + manifest.json (cell size, padding, labels) for slicing
+  screens/             <station>_bg.png (clean 320x180, no moving parts), _bg_4x.png, <station>_mockup.png (annotated look, reference only), _mockup_4x.png
+  stations/<station>/  35 moving parts at the exact size used on screen, plus layout.json
+  README.md, build2.py, px.py, screens2.py, sprites2.py   the generator
+```
+Stations: `espresso`, `milk`, `mix`, `oven`, `top` (five backgrounds, one per screen).
+
+**1x sprite groups (`<group>__<state>`)**: `bar_tools` (beans, bubble_level, grinder, portafilter, portafilter_full, tamper; 12x12 to 36x12, grinder 30x50), `basket` (40x40: empty, loose, tamped, uneven, channel, spent), `bowl` (42x28: empty, dry, streaky, smooth, tough), `cup_side` (22x18, fill_0..4), `hero_muffin` (70x66: drizzled, path), `ingredients` (14x14, the nine ingredients), `latte_art` (38x38: none, crema, blob, heart, tulip, rosetta), `meters` (5 files: meter_bar, thermometer, timer_25%, timer_golden, timer_burnt; 14x68, 24x24, 64x12), `pastries` (20 files, 16x14 to 18x16: 4 pastries x raw, under, golden, burnt, topped), `pitcher` (42x48, 5 files), `stream` (8x24, 12 frames: dark, tiger, blonde x 4), `top_tools` (7 files: icing, sifter, sprinkles, berries, streusel, held).
+
+**Parts (`stations/<station>/`)**: espresso 16 (`basket_r30__*` 62x62 x6, `bubble_level` 20x20, `cup__fill0..4` 22x18, `portafilter_at_grinder` and `portafilter_locked` 36x12, `shot_stream` 8x24, `tamper_top_r23` 52x52), milk 8 (`cup_top_r34__*` 76x76 x6, `pitcher_shell_56x72` which is actually 70x84, `pour_pitcher` 30x24), mix 6 (`bowl_w104__*` 106x69 x5, `whisk` 10x26), oven 1 (`oven_tray` 108x6), top 4 (`held_tool` 16x22, `hero_muffin__plain`, `__drizzled`, `__guide` 70x66).
+
+**`layout.json`** (read by `StationLayout`): `counter_y` 118 (one value for all screens), `screens.<screen>.<part>` = `[x, y, w, h]` at 1x on the 320x180 screen (espresso 10 parts, milk 5, mix 16, oven 13, top 9), and `drizzle_path_muffin` (relative to `top.hero_pastry`; unused by the game, the drizzle guide comes from `ToppingModel.Ghost`). Anchor names differ slightly from the early WP prompts: milk uses `pitcher_cutaway`, mix has `added_0..2`, oven has `rack_top_0..2` and `rack_low_0`, top has `plate_0..1`. `layout.json` is the truth.
+
+**`StationArtKeys`** (in `scripts/art/ArtKeys.cs`, Godot-free; 128 entries in `StationArtKeys.Assets` as `StationAsset(Path, Width, Height)`): 88 sprite keys from the 1x folder (file stem), 5 backgrounds `StationBgEspresso/Milk/Mix/Oven/Top` = `station_bg_<name>` and 35 part keys `part_<station>_<stem>` (e.g. `part_espresso_basket_r30__tamped`, `part_milk_cup_top_r34__heart`). Keys are registered with `ArtCatalog` by `StationArt.RegisterAll()`; missing files fall back to a coloured rect like any other art.
+
+**Not drawn in the pack (done in code)**: meters, ring timers, milk level and foam inside the pitcher, the poured milk and the drizzle line.
+
+**Known gap: hero-size (about 64 px) art exists only for the muffin** (`hero_muffin__*`, 70x66). The Top screen shows the croissant, cookie and cake as their 16 px `golden` sprite scaled 4x until hero art is drawn. There is also no coffee-station whisk art (the matcha whisk reuses `part_mix_whisk`), and the Top screen's Sprinkles tool is decorative.
 
 ## Flags: mismatches with CLAUDE.md
 

@@ -48,6 +48,9 @@ git worktree add ../cozy-brew-wp-f -b wp-f integration && cd ../cozy-brew-wp-f
 ```
 Paste [WP-F](WP-F-polish.md); it needs your playtest notes pasted in at the marked spot. Cycle, merge, DOCS-REFRESH. When you're happy, merge `integration` into `main` yourself (or ask a session to).
 
+## Phase 2: stations (WP-H to WP-O, done)
+The station packages were run from [PHASE2_PROMPTS.md](PHASE2_PROMPTS.md) with the same cycle, all merged into `main`: H (contracts), then I and L, then J and K, then M and N, then O (integration). Reports are in `docs/reports/WP-H..WP-O*.md`; the manual playtest checklist is in `docs/reports/WP-O.md`. The `integration` branch from waves 1 to 3 was merged to `main` before phase 2 began.
+
 ## FIX snippet (paste after /clear in the same worktree)
 ```
 Package: WP-X   Branch: wp-x   (edit these two)
