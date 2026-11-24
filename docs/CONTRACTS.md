@@ -164,3 +164,30 @@ Neither view may reference WP-A types; `grindQuality` is a plain double.
 
 ## WP-E: integration (wave 2; may edit any file listed above, one agent)
 Consumes everything. Owns: `CafeScreen`, `PrepScreen`, `CloseScreen` bodies; `scripts/dev/LoopSmoke.cs`. Keeps contracts intact; any change to a contract is recorded in this file in the same commit.
+
+## Deviations recorded after merging WP-A to WP-D
+Source: `docs/reports/WP-*.md`. Contract signatures are intact; these are additions and behaviour notes.
+
+**WP-A**
+- `GameState.GetChatPoints` returns the remainder towards the next heart (0..2), not a lifetime total. `ChatPointsPerHeart` is `public const int`.
+- `LastSummary` is reset to a fresh empty `DaySummary` (never null) in `NewGame`/`AdvanceDay`, so WP-E must store the finished day's summary and fill `NewUnlocksTomorrow` before `AdvanceDay`.
+- `CustomerSpawner.BuildSchedule` builds its `Random` per call from `seed` and `day` (same inputs, same schedule). It throws if nothing is orderable. Min 8 s gap uses a forward pass then a backward pass from the 90% limit.
+- `PastryWeight` scales the 0.3 pastry-kind weight; the special's x2 applies within the chosen kind. `MoodRules` (in `Mood.cs`) holds mood weights/multipliers.
+- Extras: `DayPlan.TotalStock`, `CustomerSpawner.CustomerCount(day)`; `DayPlan.TrySetStock` rejects non-pastries; `GrindQuality` setter clamps to 0.5..1.
+
+**WP-B**
+- Added `scripts/screens/ScreenKit.cs` (shared UI helpers: `AddButton`, `HandleConfirm`). Both ignore presses while `SceneRouter.IsTransitioning`. Reason: Z (`confirm`) is not bound to `ui_accept`, so screens forward it from `_UnhandledInput`; later screens with buttons must call `ScreenKit.HandleConfirm`.
+- `SceneRouter.PathOf(Screen)` is public (used by smoke). `SceneRouter.ResetTransition()` is a public dev/test hook (the synchronous smoke suite cannot wait for the fade). A failed scene load logs an error and fades back in.
+- Screens build their children in code in `_Ready`; the `.tscn` files hold only the root and script. Close stub also calls `SetClockRunning(false)`. `Hud` refreshes its clock from a 1 s `Timer` child.
+
+**WP-C**
+- Added Godot-free `BlinkTimer` (`scripts/cafe/view/`) and dev-only `RoomPreview` (`scenes/dev/RoomPreview.tscn` runs it). Blink checks live in `WorldSmoke` because the test csproj is not WP-C's; WP-E to link `BlinkTimer.cs` and port them.
+- `Customer.ActiveTween` is a public getter used only as a test hook (smoke steps the tween with `CustomStep`). Extras: `Customer.ShowName`, `OrderTicket.ItemName/CustomerName`, `DialogueBox.NameText/LineText/BrewEnabled/ChatEnabled`.
+- `Customer.WalkTo`/`Leave` before the node is in the tree snap to the target and emit deferred. A new call supersedes a running slide (the superseded one emits nothing); each call emits at most once; treat `Left` as terminal.
+- `OrderTicket` is about 86 px wide (content minimum), not 80. `DialogueBox.Hide()` uses `new`; `Show(string,string)` is an overload; the line is capped at 2 lines with an ellipsis; focus is managed by `EnsureFocus()`.
+- Views are placed by the caller: `DialogueBox` self-positions at (8,118) so it needs a `CanvasLayer`/`Control` parent; actors must be children of `CafeRoom` to y-sort. Layout: slots y=118 at x 96/160/224, barista (120,80), door (-16,118).
+
+**WP-D**
+- Extras: `TimingBar.StopNow/Cancel/Running/Target/MarkerPosition`; `BrewPanel.StepCount/StepIndex/StepText/Bar/Active`, static `LabelFor`; test hooks `BrewPanel.RunPendingForTests()` and `SkipPauseForTests()`.
+- `BrewPanel` pauses 0.6 s after each step (`StepPauseSeconds`) so feedback is readable; `BrewFinished` fires after the last pause. It is modal while brewing (mouse filter Stop). One `Begin` per run: a second `Begin` supersedes the first, which never emits. Zero steps emit 1.0 deferred. `Begin` before `_Ready` starts once ready.
+- `TimingBarMath.Accuracy` with `zeroDistance <= perfectHalfWidth` is a step function (no divide by zero). "Perfect!" means accuracy at least `1 - 1e-9`. `TimingBar` ignores input on the frame a run begins.

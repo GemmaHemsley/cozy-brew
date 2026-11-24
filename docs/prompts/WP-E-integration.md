@@ -33,6 +33,9 @@ Build:
 4. Title: unchanged except fixes you need. Never leave a screen with no focusable control.
 5. Everything via the project theme; no new colours; missing art never crashes.
 
+Carry-over from wave 1 (details in docs/ARCHITECTURE.md "Carry-over notes for WP-E"): you also own tests/CozyBrew.Tests/CozyBrew.Tests.csproj (link scripts/cafe/view/BlinkTimer.cs, port its WorldSmoke checks to xUnit);
+verify Customer.WalkTo/Leave before the node is in the tree; call ScreenKit.HandleConfirm for Z on any screen with buttons; DialogueBox goes under a CanvasLayer/Control (self-positions at 8,118), actors under CafeRoom; OrderTicket is 86 px wide vs 80 in the design reference.
+
 Tests: any new Godot-free helper gets xUnit tests. Smoke suite scripts/dev/LoopSmoke.cs: instantiate Open.tscn with a short test day
 (set GameState.DayLengthSeconds small, e.g. 12) and a scripted driver that serves every customer; assert DaySummary totals equal GameState.Coins gained,
 no exceptions, and that the scene reaches the Close screen. Also instantiate Prep and Close.

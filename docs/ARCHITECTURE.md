@@ -9,12 +9,23 @@ Godot terms used here, for a C# developer: a **scene** (`.tscn`) is a saved tree
 |---|---|
 | `GameState` autoload, `Menu`/`MenuItem`, `ArtCatalog`/`ArtKeys`/`Palette`, `CafeTheme`, `AudioHooks` (no-op) | **Done** |
 | xUnit project, headless smoke test, input actions (`confirm` Z/Enter, `cancel` X/Esc) | **Done** |
-| WP-A core logic (moods, tips, spawner, day plan/summary, roster, chat lines) | To do |
-| WP-B screen shell (`SceneRouter`, Title/Prep/Open/Close stubs, HUD) | To do |
-| WP-C café world views (room, barista, cat, customer, ticket, dialogue box) | To do |
-| WP-D brew (timing bar, brew panel, recipes) | To do |
+| WP-A core logic (moods, tips, spawner, day plan/summary, roster, chat lines) | **Done** (merged into `integration`) |
+| WP-B screen shell (`SceneRouter`, Title/Prep/Open/Close stubs, HUD) | **Done** (merged into `integration`) |
+| WP-C café world views (room, barista, cat, customer, ticket, dialogue box) | **Done** (merged into `integration`) |
+| WP-D brew (timing bar, brew panel, recipes) | **Done** (merged into `integration`) |
 | WP-E integration (the real loop, Prep, Close) | To do |
 | WP-F tuning and polish | To do |
+
+Verified on `integration` after merging A-D: `dotnet test` 93 passed; headless smoke `SMOKE OK (96 checks)`. No visual (windowed) check has been done yet; layouts are unverified by eye.
+
+### Carry-over notes for WP-E
+1. WP-E owns `tests/CozyBrew.Tests/CozyBrew.Tests.csproj`: link `scripts/cafe/view/BlinkTimer.cs` (Godot-free) and port the BlinkTimer checks from `scripts/dev/WorldSmoke.cs` to xUnit.
+2. `Customer.WalkTo`/`Leave` called before the node is in the tree snap to the target and emit `Arrived`/`Left` deferred (connect handlers first). This path is covered only by the synchronous smoke suite and is unproven in a running game; verify when spawning customers.
+3. Any screen with buttons must forward Z from `_UnhandledInput` via `ScreenKit.HandleConfirm` (Z is not bound to `ui_accept`). It also ignores presses while `SceneRouter.IsTransitioning`.
+4. `DialogueBox` must be added to a `CanvasLayer` or `Control`; it positions itself at (8,118) in its parent's coordinates. Actors (`Customer`, `Barista`, `Biscuit`) should be children of `CafeRoom` so they y-sort.
+5. `OrderTicket` is 86 px wide (content minimum), not the 80 px in `art/DESIGN_REFERENCE.md`; accept or tighten.
+6. `BrewPanel` is modal while brewing (mouse filter Stop); it dims nothing and the caller should free it after `BrewFinished`. Prep grinding suggestion: `Begin("Grind the beans", TimingBarMath.ConfigFor(BrewStep.Shot, 0.75), rng)`; GAME_RULES gives no grind speed.
+7. Record `GameState.LastSummary` and fill `NewUnlocksTomorrow` before `AdvanceDay()` (which resets it); call `Plan.TryTakePastry` when serving a pastry.
 
 ## Autoloads (registered in project.godot)
 | Name | Job |
@@ -50,10 +61,10 @@ scripts/core/      GameState, AudioHooks, SceneRouter, Screen, SfxId, MusicId
 scripts/data/      MenuItem, Menu, enums, CustomerDef, Roster, ChatLines          (Godot-free)
 scripts/art/       ArtCatalog, ArtKeys, ArtEntry, Palette                          (only ArtKeys is Godot-free)
 scripts/cafe/logic/  Mood, PatienceMeter, TipCalculator, CustomerSpawner, ...      (Godot-free)
-scripts/cafe/view/   CafeRoom, Barista, Biscuit, Customer, OrderTicket, DialogueBox
+scripts/cafe/view/   CafeRoom, Barista, Biscuit, Customer, OrderTicket, DialogueBox, BlinkTimer, RoomPreview (dev)
 scripts/brew/logic/  BrewStep, BrewRecipes, TimingBarMath, ...                     (Godot-free)
 scripts/brew/        BrewPanel, TimingBar
-scripts/screens/   TitleScreen, PrepScreen, CafeScreen, CloseScreen
+scripts/screens/   ScreenKit, TitleScreen, PrepScreen, CafeScreen, CloseScreen
 scripts/ui/        CafeTheme, Hud
 scripts/dev/       SmokeTest + one *Smoke.cs suite per package (not game code)
 scenes/            Title, Prep, Open, Close (.tscn)   scenes/actors  scenes/brew  scenes/ui  scenes/dev
