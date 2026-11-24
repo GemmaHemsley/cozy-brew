@@ -21,10 +21,10 @@ public partial class CafeScreen : Control
 	public const double LeaveSeconds = 1.0;
 	public const double LingerSeconds = 6.0;     // how long a served customer stays open to a chat
 	public const double ChatLineSeconds = 3.0;   // how long the small-talk line stays up
-	private const int TicketWidth = 86;          // OrderTicket content width (kept, see docs/CONTRACTS.md)
-	private const int TicketGap = 4;
-	private const int TicketTop = 28;            // below the HUD panels (they end at y=26)
-	private const int MaxTickets = 3;
+	internal const int TicketWidth = 86;          // OrderTicket content width (kept, see docs/CONTRACTS.md)
+	internal const int TicketGap = 4;
+	internal const int TicketTop = 28;            // below the HUD panels (they end at y=26)
+	internal const int MaxTickets = 3;
 
 	private enum VisitState { Arriving, Waiting, Ordering, Brewing, Served, Leaving }
 

@@ -42,7 +42,7 @@ public class LayoutSmoke : ISmokeSuite
 		var dlg = box.GetChild<PanelContainer>(0);
 		var dlgMin = dlg.GetCombinedMinimumSize();
 		GD.Print($"  info DialogueBox min size {dlgMin}, size {dlg.Size}");
-		t.That(dlgMin.X <= dlg.Size.X && dlgMin.Y <= dlg.Size.Y, "DialogueBox: content fits its 304x63 panel (no overflow)");
+		t.That(dlgMin.X <= dlg.Size.X && dlgMin.Y <= dlg.Size.Y - 1, $"DialogueBox: content fits its 304x63 panel with slack (min height {dlgMin.Y})");
 		t.That(dlg.Position.X + dlg.Size.X <= ScreenW && dlg.Position.Y + dlg.Size.Y <= ScreenH, "DialogueBox: inside the screen");
 		float dialogueTop = dlg.Position.Y;
 		box.Free();
@@ -53,10 +53,19 @@ public class LayoutSmoke : ISmokeSuite
 		ticket.SetOrder(Menu.Get(ItemId.IcedCoffee), "Juniper", 12);
 		var ticketSize = ticket.GetCombinedMinimumSize().Max(ticket.Size);
 		GD.Print($"  info OrderTicket size {ticketSize}");
-		const int stripX = 4, stripY = 28, width = 86, gap = 4, count = 3;
+		int stripX = 4, stripY = CafeScreen.TicketTop, width = CafeScreen.TicketWidth, gap = CafeScreen.TicketGap, count = CafeScreen.MaxTickets;
+		t.That(System.Math.Abs(ticketSize.X - width) <= 1, $"Tickets: measured width {ticketSize.X} matches CafeScreen.TicketWidth {width} (+-1)");
 		t.That(stripX + count * width + (count - 1) * gap <= ScreenW, "Tickets: three side by side fit the screen width");
 		t.That(stripY + ticketSize.Y <= dialogueTop, $"Tickets: strip ends above the dialogue box (bottom {stripY + ticketSize.Y} <= {dialogueTop})");
 		ticket.Free();
+
+		// Every actor's feet (customer slots and the door) must be above the dialogue box top, or it would cover them.
+		var room = GD.Load<PackedScene>("res://scenes/actors/CafeRoom.tscn").Instantiate<CafeRoom>();
+		t.Root.AddChild(room);
+		for (int s = 0; s < CafeRoom.SlotCount; s++)
+			t.That(room.GetSlotPosition(s).Y < dialogueTop, $"Slot {s} feet y {room.GetSlotPosition(s).Y} is above the dialogue box top {dialogueTop}");
+		t.That(room.DoorPosition.Y < dialogueTop && room.BaristaPosition.Y < dialogueTop, "Door and barista feet are above the dialogue box top");
+		room.Free();
 
 		// HUD: coin panel (left) and clock panel (right) must not overlap, even with big numbers; ticket strip starts below them.
 		gs.AddCoins(99999);
@@ -67,8 +76,8 @@ public class LayoutSmoke : ISmokeSuite
 		var leftSize = left.GetCombinedMinimumSize();
 		var rightSize = right.GetCombinedMinimumSize();
 		GD.Print($"  info HUD coin panel {leftSize}, clock panel {rightSize}");
-		t.That(5 + leftSize.X < ScreenW - 5 - rightSize.X, "HUD: coin and clock panels do not overlap");
-		t.That(5 + leftSize.Y <= stripY && 5 + rightSize.Y <= stripY, "HUD: panels end above the ticket strip");
+		t.That(Hud.Margin + leftSize.X < ScreenW - Hud.Margin - rightSize.X, "HUD: coin and clock panels do not overlap");
+		t.That(Hud.Margin + leftSize.Y <= stripY && Hud.Margin + rightSize.Y <= stripY, "HUD: panels end above the ticket strip");
 		hud.Free();
 		gs.NewGame();
 

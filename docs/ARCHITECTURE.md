@@ -14,7 +14,7 @@ Godot terms used here, for a C# developer: a **scene** (`.tscn`) is a saved tree
 | WP-C café world views (room, barista, cat, customer, ticket, dialogue box) | **Done** (merged into `integration`) |
 | WP-D brew (timing bar, brew panel, recipes) | **Done** (merged into `integration`) |
 | WP-E integration (the real loop, Prep, Close) | **Done** (merged into `integration`) |
-| WP-F tuning and polish | **Done** on branch `wp-f` (see docs/reports/WP-F.md) |
+| WP-F tuning and polish | Done, pending merge (see docs/reports/WP-F.md; docs-keeper to finalise) |
 
 Verified on `integration` after merging A-E: `dotnet test` 97 passed; headless smoke `SMOKE OK (156 checks)`. No visual (windowed) check has been done yet; layouts are unverified by eye.
 

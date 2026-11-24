@@ -35,7 +35,7 @@ public partial class DialogueBox : Control
 		_panel = new PanelContainer { Position = new Vector2(8, 115), Size = new Vector2(304, 63) };
 		AddChild(_panel);
 		var rows = new VBoxContainer();
-		rows.AddThemeConstantOverride("separation", 1);
+		rows.AddThemeConstantOverride("separation", 0); // 0 keeps 2 px of slack inside the 63 px panel
 		_panel.AddChild(rows);
 
 		var header = new HBoxContainer();

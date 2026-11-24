@@ -59,11 +59,12 @@ public class RobustnessSmoke : ISmokeSuite
 		// HUD unsubscribes from GameState when it leaves the tree: a later coin change must not touch the freed label.
 		var hud = GD.Load<PackedScene>("res://scenes/ui/Hud.tscn").Instantiate<Hud>();
 		t.Root.AddChild(hud);
+		string shown = hud.CoinText;
 		t.Root.RemoveChild(hud);
-		gs.AddCoins(1); // would throw ObjectDisposed/freed-object if the HUD were still subscribed after Free
+		gs.AddCoins(7);
+		t.That(hud.CoinText == shown, $"Hud: coin label no longer updates after leaving the tree ('{shown}' stays)");
 		hud.Free();
-		gs.AddCoins(1);
-		t.That(true, "Hud: no GameState callbacks after it is freed");
+		gs.AddCoins(1); // a freed HUD must not be called back
 		gs.NewGame();
 	}
 }

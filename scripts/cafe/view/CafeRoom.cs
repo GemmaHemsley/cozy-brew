@@ -7,9 +7,9 @@ using Godot;
 /// (smaller Y = further back = drawn first). Every prop and actor is positioned at its FEET, so a character
 /// whose feet are lower on screen than a table's base is drawn in front of it. Static scenery (wall, floor,
 /// windows, lamps) lives in one "Background" node at y=0 so it always sorts behind. The counter is one node at
-/// its bottom edge (y=100): the barista (feet y=80) stands behind it, customers (feet y=118) in front.
+/// its bottom edge (y=100): the barista (feet y=80) stands behind it, customers (feet y=114) in front.
 /// Anything added as a child of the room (e.g. the cat) takes part in the same sorting.
-/// The bottom ~50 px (y >= 130) is kept free of props for the DialogueBox.
+/// The DialogueBox covers y >= 115, so every actor stands with its feet at y <= 114 (props there are hidden when it opens).
 /// </summary>
 public partial class CafeRoom : Node2D
 {
@@ -19,7 +19,7 @@ public partial class CafeRoom : Node2D
 	private const int FloorTop = 64;
 	private const int CounterBottom = 100; // y of the counter's lower edge (also its sort position)
 	private const int CounterLeft = 64;
-	private const int StandY = 118;
+	private const int StandY = 114;
 
 	private static readonly Vector2[] Slots = { new(96, StandY), new(160, StandY), new(224, StandY) };
 
