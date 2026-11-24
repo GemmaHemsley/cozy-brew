@@ -2,25 +2,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 
-/// <summary>A do-nothing station screen that records every call, so the smoke suite can check ordering.</summary>
-public partial class DummyStationScreen : Control, IStationScreen
-{
-	public List<string> Log { get; }
-	public string Id { get; }
-	public int Ticks;
-	public bool Bound;
-
-	public DummyStationScreen() { Log = new(); Id = "?"; }
-	public DummyStationScreen(string id, List<string> sharedLog) { Id = id; Log = sharedLog; }
-
-	public event System.Action<IReadOnlyList<StationStepScore>> Finished;
-	public void Bind(StationShell shell) { Bound = true; Log.Add("Bind:" + Id); }
-	public void Enter() => Log.Add("Enter:" + Id);
-	public void Exit() => Log.Add("Exit:" + Id);
-	public void Tick(double dt) => Ticks++;
-	public void RaiseFinished() => Finished?.Invoke(new[] { new StationStepScore("Tamp", 80) });
-}
-
 /// <summary>Checks for WP-L: station shell, tabs, HUD panels, widgets, layout and art registration.</summary>
 public class StationShellSmoke : ISmokeSuite
 {
@@ -52,10 +33,15 @@ public class StationShellSmoke : ISmokeSuite
 		var milk = new DummyStationScreen("milk", log);
 		shell.AddScreen(StationShell.Tab.Espresso, espresso);
 		shell.AddScreen(StationShell.Tab.Milk, milk);
-		t.That(espresso.Bound && milk.Bound, "AddScreen calls Bind");
+		t.That(espresso.BindCount == 1 && milk.BindCount == 1, "Bind runs exactly once per AddScreen");
+		bool nullThrown = false;
+		try { shell.AddScreen(StationShell.Tab.Order, null); } catch (System.ArgumentNullException) { nullThrown = true; }
+		t.That(nullThrown, "AddScreen(tab, null) throws ArgumentNullException");
 		t.That(espresso.GetParent().GetParent() == shell.ScreenSlot, "screens live in the shell's screen slot");
 		var bad = false;
-		try { shell.AddScreen(StationShell.Tab.Mix, new Control()); } catch (System.ArgumentException) { bad = true; }
+		var notAScreen = new Control();
+		try { shell.AddScreen(StationShell.Tab.Mix, notAScreen); } catch (System.ArgumentException) { bad = true; }
+		notAScreen.Free(); // it was rejected, so nothing owns it
 		t.That(bad, "AddScreen rejects a station tab Control that is not an IStationScreen");
 		var order = new Control();
 		shell.AddScreen(StationShell.Tab.Order, order);
@@ -72,6 +58,7 @@ public class StationShellSmoke : ISmokeSuite
 		shell.SelectTab((StationShell.Tab)99);
 		t.That(log.Count == 0 && shell.Current == StationShell.Tab.Milk, "selecting the current or an invalid tab is a no-op");
 
+		t.That(espresso.BindCount == 1 && milk.BindCount == 1, "Bind still ran exactly once after tab switches");
 		int e0 = espresso.Ticks, m0 = milk.Ticks;
 		shell._Process(0.016);
 		t.That(espresso.Ticks == e0 + 1 && milk.Ticks == m0 + 1, "every screen is ticked, active or not");
@@ -104,6 +91,12 @@ public class StationShellSmoke : ISmokeSuite
 
 		t.That(StationShell.IntegerScaleFor(new Vector2(1280, 720)) == 4 && StationShell.IntegerScaleFor(new Vector2(1000, 700)) == 3
 			&& StationShell.IntegerScaleFor(new Vector2(100, 50)) == 1, "IntegerScaleFor picks a whole-number scale (min 1)");
+		// Removing and re-adding the shell keeps tab clicks working (TabPressed connects in _EnterTree).
+		t.Root.RemoveChild(shell);
+		t.Root.AddChild(shell);
+		shell.SelectTab(StationShell.Tab.Order);
+		shell.Tabs.Press(StationShell.Tab.Milk);
+		t.That(shell.Current == StationShell.Tab.Milk, "tab clicks still work after the shell is removed and re-added");
 		shell.Free();
 	}
 
@@ -112,7 +105,8 @@ public class StationShellSmoke : ISmokeSuite
 		var shell = new StationShell();
 		t.Root.AddChild(shell);
 		shell.Ticket.Set("Juniper", ArtKeys.Latte, "Latte", "extra hot");
-		t.That(shell.Ticket.Who == "Juniper" && shell.Ticket.Line1 == "Latte" && shell.Ticket.Line2 == "extra hot" && shell.Ticket.Icon != null, "TicketPanel.Set fills who, icon and lines");
+		t.That(shell.Ticket.Who == "Juniper" && shell.Ticket.Line1 == "Latte" && shell.Ticket.Line2 == "extra hot" && shell.Ticket.Icon != null
+			&& shell.Ticket.Row1Text == "Juniper: Latte", "TicketPanel.Set fills who, icon and lines; row 1 reads 'Who: Line1'");
 		shell.Ticket.Set("Milo", null, "", "");
 		t.That(shell.Ticket.Icon == null, "TicketPanel accepts an empty icon key");
 		shell.Steps.Set(new[] { "Grind", "Tamp", "Pull" }, 1);
@@ -122,6 +116,13 @@ public class StationShellSmoke : ISmokeSuite
 		shell.Instructions.Set("Tamp", "Hold Space until the level is flat.", new[] { "Space", "Arrows" });
 		t.That(shell.Instructions.StepName == "Tamp" && shell.Instructions.ChipCount == 2, "InstructionPanel.Set fills name, sentence and chips");
 		shell.Instructions.Set("", "", null);
+
+		// Compact instruction strip on Mix; normal elsewhere.
+		shell.SelectTab(StationShell.Tab.Mix);
+		t.That(shell.Instructions.Compact && shell.Instructions.Position == new Vector2(2, 146) && shell.Instructions.Size == new Vector2(316, 18),
+			$"Mix tab uses the compact strip at y146, 316x18 (got {shell.Instructions.Position} {shell.Instructions.Size})");
+		shell.SelectTab(StationShell.Tab.Milk);
+		t.That(!shell.Instructions.Compact && shell.Instructions.Position == new Vector2(2, 119) && shell.Instructions.Size == new Vector2(316, 45), "other tabs use the full strip at y119, 316x45");
 		shell.Free();
 	}
 
@@ -153,6 +154,9 @@ public class StationShellSmoke : ISmokeSuite
 		t.That(layout.Part("espresso", "basket_r30") == new Rect2I(109, 39, 62, 62), "Part(espresso, basket_r30) = 109,39 62x62");
 		t.That(layout.DrizzlePathMuffin.Count == 9 && layout.DrizzlePathMuffin[0] == new Vector2(12, 18), "drizzle path has 9 points");
 
+		HudClearanceChecks(t, layout);
+		ParseErrorChecks(t);
+
 		string message = "";
 		try { layout.Part("espresso", "nope"); } catch (KeyNotFoundException e) { message = e.Message; }
 		t.That(message.Contains("espresso") && message.Contains("nope"), "unknown part throws KeyNotFoundException naming screen and part");
@@ -162,6 +166,60 @@ public class StationShellSmoke : ISmokeSuite
 		message = "";
 		try { layout.PartsOf("garden"); } catch (KeyNotFoundException e) { message = e.Message; }
 		t.That(message.Contains("garden"), "PartsOf on an unknown screen throws");
+	}
+
+	/// <summary>Parts the HUD is allowed to cover, as "screen.part" with the reason. Empty: nothing needs to be covered.</summary>
+	private static readonly Dictionary<string, string> HudOverlapAllowList = new();
+
+	private static Rect2I Rect(Control c, Vector2 size) => new((int)c.Position.X, (int)c.Position.Y, Mathf.CeilToInt(size.X), Mathf.CeilToInt(size.Y));
+
+	private static void HudClearanceChecks(SmokeCheck t, StationLayout layout)
+	{
+		var shell = new StationShell();
+		t.Root.AddChild(shell);
+		// Worst-case content: long ticket text and a five step tracker.
+		shell.Ticket.Set("Juniper", ArtKeys.Latte, "Iced matcha latte", "oat milk, extra shot, heart art");
+		shell.Steps.Set(new[] { "Grind", "Tamp", "Pull", "Steam", "Pour" }, 2);
+		var ticketSize = shell.Ticket.GetCombinedMinimumSize();
+		var stepsSize = shell.Steps.GetCombinedMinimumSize();
+		t.That(ticketSize.X <= StationShell.TicketMaxWidth && ticketSize.Y <= StationShell.TicketMaxHeight, $"ticket is at most 84x32 (got {ticketSize})");
+		t.That(stepsSize.Y <= StationShell.TrackerMaxHeight, $"step tracker is at most 12 px high (got {stepsSize})");
+
+		var ticket = new Rect2I(2, 2, (int)ticketSize.X, (int)ticketSize.Y);
+		var tracker = new Rect2I(StationShell.BaseWidth - 2 - (int)stepsSize.X, 2, (int)stepsSize.X, (int)stepsSize.Y);
+		var hits = new List<string>();
+		foreach (string screen in layout.Screens)
+			foreach (string part in layout.PartsOf(screen))
+			{
+				var r = layout.Part(screen, part);
+				string id = screen + "." + part;
+				if (HudOverlapAllowList.ContainsKey(id)) continue;
+				if (ticket.Intersects(r)) hits.Add("ticket/" + id);
+				if (tracker.Intersects(r)) hits.Add("tracker/" + id);
+			}
+		t.That(hits.Count == 0, $"ticket and step tracker overlap no layout part on any screen ({string.Join(",", hits)})");
+
+		// Mix: the compact instruction strip clears stir_meter (and, like every other tab's strip, the tab bar).
+		var strip = StationShell.InstructionsRectFor(StationShell.Tab.Mix);
+		t.That(!strip.Intersects(layout.Part("mix", "stir_meter")), "Mix instruction strip does not intersect stir_meter");
+		shell.SelectTab(StationShell.Tab.Mix);
+		var actual = new Rect2I((int)shell.Instructions.Position.X, (int)shell.Instructions.Position.Y, (int)shell.Instructions.Size.X, (int)shell.Instructions.Size.Y);
+		t.That(!actual.Intersects(layout.Part("mix", "stir_meter")) && actual.End.Y <= 164, "the shell's actual Mix strip clears stir_meter and the tab bar");
+		shell.Free();
+	}
+
+	private static void ParseErrorChecks(SmokeCheck t)
+	{
+		string Err(string json)
+		{
+			try { StationLayout.Parse(json, "test.json"); return ""; }
+			catch (System.FormatException e) { return e.Message; }
+		}
+		t.That(Err("{\"screens\":{}}").Contains("counter_y"), "Parse: missing counter_y gives a clear error");
+		t.That(Err("{\"counter_y\":118}").Contains("screens"), "Parse: missing screens gives a clear error");
+		t.That(Err("{\"counter_y\":1,\"screens\":{\"top\":{\"hero_pastry\":[1,2,3,4]}},\"drizzle_path_muffin\":{\"points\":[]}}").Contains("relative_to"), "Parse: missing relative_to gives a clear error");
+		t.That(Err("{\"counter_y\":1,\"screens\":{},\"drizzle_path_muffin\":{\"relative_to\":\"top.nope\",\"points\":[]}}").Contains("top.nope"), "Parse: unknown relative_to names the value");
+		t.That(Err("{\"counter_y\":1,\"screens\":{\"top\":{\"hero_pastry\":[1,2,3,4]}},\"drizzle_path_muffin\":{\"relative_to\":\"top.hero_pastry\",\"points\":[[1,2]]}}") == "", "Parse: a valid layout with relative_to parses");
 	}
 
 	private static void ArtChecks(SmokeCheck t)
@@ -201,7 +259,8 @@ public class StationShellSmoke : ISmokeSuite
 		}
 		meter.Size = new Vector2(1, 1);
 		meter.Set(0, 1, 0.5, 0.1, 0.2);
-		t.That(true, "MeterView accepts edge values, both orientations and a tiny size");
+		meter.Set(0, 100, double.NaN, double.NaN, double.NaN);
+		t.That(meter.Max == 100 && meter.Fraction(meter.Value) == 0 && meter.Fraction(meter.BandMin) == 0, "MeterView survives NaN values (fraction 0) after edge-case calls");
 		meter.Set(0, 10, 5, 4, 6);
 		t.That(meter.Fraction(5) == 0.5 && meter.Fraction(-3) == 0 && meter.Fraction(99) == 1, "MeterView.Fraction clamps to 0..1");
 		meter.Set(0, 0, 0, 0, 0);
@@ -216,7 +275,8 @@ public class StationShellSmoke : ISmokeSuite
 		ring.Set(0.5, 0.7, 0.3, 1);
 		ring.Size = new Vector2(2, 2);
 		ring.Set(1, 0.9, 1, 1);
-		t.That(true, "RingTimerView accepts edge values (0, 1, NaN, inverted, tiny)");
+		ring.Set(double.NaN, double.NaN, double.NaN, double.NaN);
+		t.That(ring.Progress == 0 && ring.GreenFrom == 0 && ring.GreenTo == 0 && ring.BurntFrom == 0, "RingTimerView turns NaN inputs into 0");
 		ring.Set(5, -2, 9, 5);
 		t.That(ring.Progress == 1 && ring.GreenFrom == 0 && ring.GreenTo == 1 && ring.BurntFrom == 1, "RingTimerView clamps inputs to 0..1");
 
@@ -237,7 +297,7 @@ public class StationShellSmoke : ISmokeSuite
 		host.AddChild(chip);
 		float empty = chip.CustomMinimumSize.X;
 		chip.Text = "Space";
-		t.That(chip.Text == "Space" && chip.CustomMinimumSize.X > empty && chip.CustomMinimumSize.Y == 14, "KeyChip sizes itself to its text");
+		t.That(chip.Text == "Space" && chip.CustomMinimumSize.X > empty && chip.CustomMinimumSize.Y == KeyChip.ChipHeight, "KeyChip sizes itself to its text");
 		chip.Text = null;
 		t.That(chip.Text == "", "KeyChip tolerates null text");
 		host.Free();

@@ -33,22 +33,36 @@ public sealed class StationLayout
 		var layout = new StationLayout();
 		using var doc = JsonDocument.Parse(json);
 		var root = doc.RootElement;
-		layout.CounterLine = root.GetProperty("counter_y").GetInt32();
-		foreach (var screen in root.GetProperty("screens").EnumerateObject())
+		if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("counter_y", out var counterY) || counterY.ValueKind != JsonValueKind.Number)
+			throw new FormatException($"StationLayout: {source} is missing the number 'counter_y'.");
+		layout.CounterLine = counterY.GetInt32();
+		if (!root.TryGetProperty("screens", out var screens) || screens.ValueKind != JsonValueKind.Object)
+			throw new FormatException($"StationLayout: {source} is missing the object 'screens'.");
+		foreach (var screen in screens.EnumerateObject())
 		{
 			var parts = new Dictionary<string, Rect2I>();
 			foreach (var part in screen.Value.EnumerateObject())
 			{
 				var a = part.Value;
-				if (a.GetArrayLength() != 4)
+				if (a.ValueKind != JsonValueKind.Array || a.GetArrayLength() != 4)
 					throw new FormatException($"StationLayout: {source} {screen.Name}.{part.Name} must be [x, y, w, h].");
 				parts[part.Name] = new Rect2I(a[0].GetInt32(), a[1].GetInt32(), a[2].GetInt32(), a[3].GetInt32());
 			}
 			layout._screens[screen.Name] = parts;
 		}
 		if (root.TryGetProperty("drizzle_path_muffin", out var drizzle))
-			foreach (var p in drizzle.GetProperty("points").EnumerateArray())
+		{
+			// relative_to names the part the points are relative to ("screen.part"); it must exist.
+			if (!drizzle.TryGetProperty("relative_to", out var rel) || rel.ValueKind != JsonValueKind.String)
+				throw new FormatException($"StationLayout: {source} drizzle_path_muffin is missing 'relative_to'.");
+			string[] bits = rel.GetString().Split('.', 2);
+			if (bits.Length != 2 || !layout._screens.TryGetValue(bits[0], out var relParts) || !relParts.ContainsKey(bits[1]))
+				throw new FormatException($"StationLayout: {source} drizzle_path_muffin relative_to '{rel.GetString()}' is not a known screen.part.");
+			if (!drizzle.TryGetProperty("points", out var points) || points.ValueKind != JsonValueKind.Array)
+				throw new FormatException($"StationLayout: {source} drizzle_path_muffin is missing 'points'.");
+			foreach (var p in points.EnumerateArray())
 				layout._drizzle.Add(new Vector2(p[0].GetSingle(), p[1].GetSingle()));
+		}
 		return layout;
 	}
 

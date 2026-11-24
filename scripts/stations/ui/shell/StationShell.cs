@@ -40,6 +40,12 @@ public partial class StationShell : Control
 	public static int IntegerScaleFor(Vector2 available) =>
 		Mathf.Max(1, Mathf.Min(Mathf.FloorToInt(available.X / BaseWidth), Mathf.FloorToInt(available.Y / BaseHeight)));
 
+	/// <summary>Where the instruction strip sits on a tab (1x pixels). Mix gets a one-row strip so the stir meter (y132..144) stays visible.</summary>
+	public static Rect2I InstructionsRectFor(Tab tab) => tab == Tab.Mix ? new Rect2I(2, 146, BaseWidth - 4, 18) : new Rect2I(2, 119, BaseWidth - 4, 45);
+
+	/// <summary>Largest ticket rectangle (x2,y2, 84x32) and tracker height (12) the HUD uses; kept clear of every layout part.</summary>
+	public const int TicketMaxWidth = 84, TicketMaxHeight = 32, TrackerMaxHeight = 12;
+
 	/// <summary>Background art key for a tab (null for Order, which gets a flat colour).</summary>
 	public static string BackgroundKeyFor(Tab tab) => tab switch
 	{
@@ -83,9 +89,6 @@ public partial class StationShell : Control
 		Steps.Position = new Vector2(BaseWidth - 2, 2);
 		Steps.Resized += () => Steps.Position = new Vector2(BaseWidth - 2 - Steps.Size.X, 2); // keep it right-aligned as it grows
 		AddChild(Steps);
-		Instructions.Position = new Vector2(2, 119);
-		Instructions.CustomMinimumSize = new Vector2(BaseWidth - 4, 45);
-		Instructions.Size = new Vector2(BaseWidth - 4, 45);
 		AddChild(Instructions);
 		Tabs.Position = new Vector2(2, 164);
 		Tabs.CustomMinimumSize = new Vector2(BaseWidth - 4, 14);
@@ -95,10 +98,12 @@ public partial class StationShell : Control
 		ShowTab(Tab.Order);
 	}
 
-	public override void _Ready()
+	// _EnterTree/_ExitTree are a symmetric pair (they run each time the node enters or leaves the tree), so a shell that is
+	// removed and re-added stays connected. -= before += keeps a double enter from subscribing twice.
+	public override void _EnterTree()
 	{
+		Tabs.TabPressed -= OnTabPressed;
 		Tabs.TabPressed += OnTabPressed;
-		SetProcess(true);
 	}
 
 	public override void _ExitTree()
@@ -119,8 +124,9 @@ public partial class StationShell : Control
 	public void AddScreen(Tab tab, Control screen)
 	{
 		if (!InRange(tab)) throw new System.ArgumentOutOfRangeException(nameof(tab));
+		if (screen == null) throw new System.ArgumentNullException(nameof(screen), $"AddScreen: screen for tab {tab} must not be null.");
 		if (screen is not IStationScreen station && tab != Tab.Order)
-			throw new System.ArgumentException($"{screen?.GetType().Name ?? "null"} must implement IStationScreen to be added to tab {tab}.", nameof(screen));
+			throw new System.ArgumentException($"{screen.GetType().Name} must implement IStationScreen to be added to tab {tab}.", nameof(screen));
 		if (_slots[(int)tab].GetChildCount() > 0)
 			throw new System.InvalidOperationException($"Tab {tab} already has a screen.");
 		_slots[(int)tab].AddChild(screen);
@@ -177,6 +183,11 @@ public partial class StationShell : Control
 		_background.Visible = key != null;
 		_orderBackground.Visible = key == null;
 		Tabs.SetSelected(tab);
+		var rect = InstructionsRectFor(tab);
+		Instructions.SetCompact(tab == Tab.Mix);
+		Instructions.CustomMinimumSize = new Vector2(rect.Size.X, rect.Size.Y);
+		Instructions.Position = new Vector2(rect.Position.X, rect.Position.Y);
+		Instructions.Size = new Vector2(rect.Size.X, rect.Size.Y);
 	}
 
 	private static bool InRange(Tab tab) => (int)tab >= 0 && (int)tab < TabCount;

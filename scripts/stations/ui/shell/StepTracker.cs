@@ -7,20 +7,7 @@ using Godot;
 /// </summary>
 public partial class StepTracker : PanelContainer
 {
-	/// <summary>One small drawn dot. _Draw is Godot's custom-drawing callback (called when the node needs repainting).</summary>
-	private partial class Marker : Control
-	{
-		public int State; // 0 todo, 1 active, 2 done
-		public Marker() { CustomMinimumSize = new Vector2(9, 9); MouseFilter = MouseFilterEnum.Ignore; SizeFlagsVertical = SizeFlags.ShrinkCenter; }
-		public override void _Draw()
-		{
-			var r = new Rect2(0, 0, 9, 9);
-			DrawRect(r, Palette.Espresso);
-			var inner = r.Grow(-1);
-			DrawRect(inner, State == 2 ? Palette.Fern : State == 1 ? Palette.Apricot : Palette.Cream);
-			if (State == 2) DrawRect(new Rect2(3, 3, 3, 3), Palette.Milk);
-		}
-	}
+	private const int ItemHeight = 12, LabelShift = -3;
 
 	private readonly HBoxContainer _row = new() { MouseFilter = MouseFilterEnum.Ignore };
 	public int Count { get; private set; }
@@ -34,7 +21,7 @@ public partial class StepTracker : PanelContainer
 		Visible = false;
 	}
 
-	public override void _Ready() => ScreenKit.TightenPanel(this, 4, 1);
+	public override void _Ready() => ScreenKit.TightenPanel(this, 4, 0); // 12 px high: the items fill the panel, text drawn over its 1 px border rows (glyphs leave them empty);
 
 	/// <summary>names in order; steps before activeIndex are done, activeIndex is current, the rest are todo. An empty list hides the tracker.</summary>
 	public void Set(IReadOnlyList<string> names, int activeIndex)
@@ -42,7 +29,7 @@ public partial class StepTracker : PanelContainer
 		foreach (var child in _row.GetChildren())
 		{
 			_row.RemoveChild(child);
-			child.QueueFree();
+			child.Free(); // immediate: our own just-removed children
 		}
 		Count = names?.Count ?? 0;
 		ActiveIndex = activeIndex;
@@ -50,12 +37,15 @@ public partial class StepTracker : PanelContainer
 		for (int i = 0; i < Count; i++)
 		{
 			int state = i < activeIndex ? 2 : i == activeIndex ? 1 : 0;
-			var item = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
-			item.AddThemeConstantOverride("separation", 1);
-			item.AddChild(new Marker { State = state });
-			var label = new Label { Text = names[i], MouseFilter = MouseFilterEnum.Ignore };
+			// A Label is at least 16 px tall, which would make the tracker 18+ px. So each step is a fixed 12 px high Control that
+			// clips its label; the label is positioned by hand (not by a container) and shifted up so the glyphs sit in the 12 px.
+			var label = new Label { Text = names[i], MouseFilter = MouseFilterEnum.Ignore, Position = new Vector2(10, LabelShift) };
 			label.ThemeTypeVariation = state == 1 ? CafeTheme.HeadingLabel : CafeTheme.SecondaryLabel;
 			if (state == 0) label.Modulate = new Color(1, 1, 1, 0.6f);
+			float textWidth = GetThemeFont("font", "Label")?.GetStringSize(names[i], HorizontalAlignment.Left, -1, CafeTheme.BodySize).X ?? names[i].Length * 6;
+			var item = new Control { MouseFilter = MouseFilterEnum.Ignore, ClipContents = true, SizeFlagsVertical = SizeFlags.ShrinkCenter,
+				CustomMinimumSize = new Vector2(10 + Mathf.Ceil(textWidth) + 1, ItemHeight) };
+			item.AddChild(new StepMarker { State = state });
 			item.AddChild(label);
 			_row.AddChild(item);
 		}
