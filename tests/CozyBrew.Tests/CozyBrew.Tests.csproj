@@ -26,6 +26,8 @@
     <Compile Include="../../scripts/art/ArtKeys.cs" />
     <Compile Include="../../scripts/cafe/logic/**/*.cs" />
     <Compile Include="../../scripts/brew/logic/**/*.cs" />
+    <Compile Include="../../scripts/stations/logic/**/*.cs" /> <!-- phase 2 (WP-H): Godot-free station models -->
+    <Compile Include="../../scripts/stations/integration/**/*.cs" /> <!-- phase 2 (WP-H): Godot-free parts of WP-O -->
     <Compile Include="../../scripts/cafe/view/BlinkTimer.cs" /> <!-- Godot-free; the rest of cafe/view is not -->
   </ItemGroup>
 
