@@ -1,27 +1,32 @@
-# WP-F review
+# WP-F review, round 2 (commit 3174f4e)
 
-Verdict: **APPROVE** (0 blockers, 4 should fix, 3 nits)
+Verdict: **APPROVE** (0 blockers, 0 should fix, 3 nits)
 
-Verified: `dotnet build` 0 warnings / 0 errors; `dotnet test` 103 passed; headless smoke `SMOKE OK (173 checks)`; `git status` clean (no `.import`, art or font leftovers). The diff has 17 files, all listed in the report, and no new features. The two layout fixes and the two guards are the only runtime changes.
+Verified: `dotnet build` 0 warnings / 0 errors; `dotnet test` 103 passed; headless smoke `SMOKE OK (178 checks)`, no FAIL lines; `git status` clean afterwards.
+
+## Round 1 findings: resolved or not
+| # | Finding | Status |
+|---|---|---|
+| S1 | Economy band 20-45 vs measured 44.3, ignores walkouts | Resolved. `CafeEconomySimulationTests.cs:36-38` now asserts 15..50, and the comment honestly says the sim is a ceiling (everyone served) and that the real target is 20-45. |
+| S2 | Layout constants hard-coded in LayoutSmoke | Resolved. `LayoutSmoke.cs:56` reads `CafeScreen.TicketTop/TicketWidth/TicketGap/MaxTickets` (now `internal const`) and `Hud.Margin`. It also checks the measured ticket width against `TicketWidth` (+-1). |
+| S3 | Dialogue box zero slack | Resolved. Row separation 1 -> 0 (`DialogueBox.cs:38`), a local override on that VBox, so no other theme consumer is affected. The smoke asserts min height <= panel height - 1. |
+| S4 | Customer feet covered by the dialogue box | Resolved. `CafeRoom.StandY` 118 -> 114 (`CafeRoom.cs:22`). Slots and `DoorPosition` both derive from `StandY`, so `CafeScreen` and `Customer` walk targets follow. The new LayoutSmoke check asserts slots, door and barista feet are above the dialogue top (115). The comment and `CONTRACTS.md:189` are updated, and no stale 118 remains in code or docs. |
+| N1 | Tautological `t.That(true)` for the HUD | Resolved. `RobustnessSmoke.cs:62-66` asserts `hud.CoinText` does not change after leaving the tree and `AddCoins(7)`. State is restored. |
+| N2 | Ticket width 85 vs 86 | Resolved (width check added). The font-size override scan still covers only Title/Close/Prep. |
+| N3 | Docs wording | Resolved. `ARCHITECTURE.md` says "pending merge"; README counts updated to 178. |
 
 ## Blocker
 None.
 
 ## Should fix
-1. `tests/CozyBrew.Tests/CafeEconomySimulationTests.cs:36` (`Assert.InRange(avg, 20, 45)`). The measured value is 44.3, so any small change to the spawner or tip constants fails it, and it is the likeliest test to break by accident. The sim is deterministic (seeds 1..30, no clock), so it is not flaky today. But it assumes every customer is served and nobody walks out (`PlayDay`, line 14-21). A real average player earns less, so the band checks the ceiling, not the typical day. The prompt's 20-45 band is met only because the sim ignores walkouts. Failure scenario: someone raises a tip bonus by 1 coin, the test fails, and the "fix" is to widen the band. Suggest asserting a band around the measured value (for example 35-50) with a comment, or adding a walkout factor. The report already admits day 1 may be generous.
-2. `scripts/dev/LayoutSmoke.cs:55`, `:76`. The layout checks are partly circular. The ticket strip position `stripX/stripY/width/gap` is hard-coded in the test (`const int stripY = 28`) and the HUD position `5` is a literal. They are not read from `CafeScreen` (`TicketTop` is private). Failure scenario: someone changes `CafeScreen.TicketTop` back to 24, or the HUD moves, and the suite still passes. Expose the constant (internal or public const), or instantiate `Open.tscn` and read `_ticketHost.Position`.
-3. `scripts/dev/LayoutSmoke.cs:36-39`. The dialogue box has zero slack: min size (113, 63) against a fixed 63 px panel. A font metric change, or a wrapped name line, overflows the panel and the check only fails after that happens. It does not leave margin for the 2 px bottom gap, so the bottom is 178 and the box sits 2 px from the screen edge while the sides have 8 px. This is acceptable, but note it as fragile.
-4. `scripts/cafe/view/DialogueBox.cs:35` vs `scripts/cafe/view/CafeRoom.cs:22` (`StandY = 118`). Customers' feet are at y=118 and the dialogue panel now starts at y=115, so the bottom 3 px of a customer in front of the counter is covered whenever the dialogue box is open (the customer being served is exactly the one shown). The box previously started at 118, flush with the feet. The report flags this as "not verifiable", but it is a real, certain overlap by the numbers. The `CafeRoom.cs:12` comment ("bottom ~50 px (y >= 130) kept free for the DialogueBox") is stale/inaccurate (box is y>=115). Options: move customer slots up 3 px (`StandY` 115, and `docs/CONTRACTS.md:189` slots/door y), or accept and fix the comment. Needs a windowed look before sign-off.
+None.
 
 ## Nit
-1. `scripts/dev/RobustnessSmoke.cs:64-67`. `t.That(true, "Hud: no GameState callbacks after it is freed")` is tautological. The check only means "did not throw". Failure scenario: the HUD loses its `_ExitTree` unsubscribe and a Godot freed-object exception is logged but the suite still reports OK, because exceptions inside a signal handler are caught by Godot. Better: assert the subscriber count, or a coin label text that no longer changes after `RemoveChild`.
-2. `scripts/dev/LayoutSmoke.cs:79` and `:88-92`. The `OrderTicket` measured width is 85 but the code uses an 86 constant (`CafeScreen.TicketWidth`). Harmless. The "no per-control font size overrides" check only scans Title/Close/Prep, not the Open screen or tickets. The `CafeTheme.BodySize == 8` check is a constant check, not a layout check.
-3. `docs/GAME_RULES.md` "Economy check" gives numbers for only the 0.7 player, while the report lists all three. Harmless. `docs/ARCHITECTURE.md` status says "Done on branch wp-f" before merge (fine, but fix at merge).
+1. `scripts/cafe/view/Customer.cs:126-128` with `CafeScreen.TicketTop`. At feet y=114 the name label sits at y=74, and the ticket strip ends at y=73 (28 + 45) and spans x 4..270, over the slots at x 96/160/224. That is a 1 px gap with no overlap. A taller ticket (a wrapped item name) would touch the name of a customer in the slot beneath. Nothing asserts this spacing; check it in a window. The patience bar (y=84) and heads (y=90) are clear.
+2. `scripts/cafe/view/CafeRoom.cs:78-79`. The chairs were already at y=114, now the same y as customer feet. They are at x 12 and 44, so there is no overlap with the slots, but a customer walking in from the door (-16, 114) ties on sort order when passing them, so the draw order is arbitrary. Cosmetic.
+3. `CafeEconomySimulationTests.cs:38`. The 15..50 band has only about 6 coins of headroom above 44.3 and a very loose floor. It catches big breakages but not drift toward generosity. This is a documented trade-off.
 
 ## Checked, no issue
-- Guards: `CloseScreen.cs:46-47` (`_leaving` plus router check) and `TitleScreen.cs:17-18` (`_starting`). `RobustnessSmoke` drives both with `ResetTransition()` between calls, so only the screen's own guard can stop the second call: this is meaningful. The guard flags are never cleared, which is fine because each screen is re-instantiated on scene change. If `GoTo` is ignored, the screen stays dead, but that cannot happen since the guard also checks `IsTransitioning`.
-- The smoke suites free what they create, restore `NewGame()`, and `ResetTransition()` kills the pending fade tweens, so no scene change fires. The `LastSummary` set by Layout/Robustness is reset by later `NewGame()` calls.
-- Grind overlay: `PrepScreen.cs:193-197` sets main buttons `FocusMode.None` while locked and the Skip button is `FocusMode.None` (line 145). X is handled in `_UnhandledInput` (88-95) and Z/Enter by `TimingBar._UnhandledInput` (`TimingBar.cs:145`). With no focus owner, arrow keys do nothing because no control can take focus, so focus cannot be lost or wrongly gained. `CloseOverlay` restores focus (asserted in `RobustnessSmoke:38`). Keyboard-only play works. Mouse-only: the Skip button still works by click.
-- `WorldSmoke` BlinkTimer removal: covered by `BlinkTimerTests.cs` in xUnit (4 tests), as `docs/ARCHITECTURE.md` says.
-- Economy test uses the real `CustomerSpawner.BuildSchedule`, `Menu.AvailableOnDay`, `DayPlan.CreateDefault` and `TipCalculator.Calculate`, and no Godot. The growth, better-skill and bad-player-earns assertions are non-trivial (they depend on real spawner counts and tip results).
-- Docs are consistent: no remaining y=118 for the dialogue box except customer slots (correct). No `using Godot;` in Godot-free code. No Godot 3 API, debug prints or secrets. No tuning constants changed.
+- The counter at y=100 still sorts behind customers (feet 114). Patience bar and name positions are relative to feet, so they move with the slots.
+- The new `CafeRoom` instance in LayoutSmoke is freed, and `gs.NewGame()` is restored at the end.
+- No dead code, debug prints or secrets introduced.
