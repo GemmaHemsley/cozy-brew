@@ -1,6 +1,14 @@
 # Little Bean Café
 
-A cozy pixel-art café sim. Godot 4.7 (.NET / C#), 320x180 integer-scaled. Read [CLAUDE.md](CLAUDE.md) first: it is the source of truth for the game design, palette, art specs and code conventions.
+A cozy pixel-art café sim. Run the counter, pull espresso shots and steam milk in short timing minigames, bake pastries, and chat with the regulars. Quick, accurate service earns tips, and every regular has a friendship track to grow. There is no fail state: a slow day just means fewer tips. Made with Godot 4.7 (.NET / C#) at 320x180, integer-scaled.
+
+![The café: Juniper has just been served, with Biscuit the shop cat on the counter](docs/reports/WP-O-serve-dialogue.png)
+![The espresso station: hold to grind until the dose hits the green zone](docs/reports/WP-O-order-shell.png)
+
+**Built with an AI-agent workflow I designed:** parallel work packages, each built by its own agent against shared API contracts, then put through independent review and verify passes (build, unit tests, headless smoke test) before merging. The design docs, contracts, prompts and agent definitions in this repo are that workflow, kept in the open on purpose.
+
+## For agents and contributors
+Read [CLAUDE.md](CLAUDE.md) first: it is the source of truth for the game design, palette, art specs and code conventions.
 
 ## Docs
 | File | What it is |
@@ -15,7 +23,7 @@ A cozy pixel-art café sim. Godot 4.7 (.NET / C#), 320x180 integer-scaled. Read 
 | [art/DESIGN_REFERENCE.md](art/DESIGN_REFERENCE.md) | UI layouts from the design artifact |
 
 ## Commands
-Run from the repo root. Set the Godot path once per terminal (your editor build lives in Downloads):
+Run from the repo root. Set the Godot path once per terminal (adjust it to wherever your Godot .NET editor build lives):
 
 ```sh
 export GODOT="/Applications/Godot_mono.app/Contents/MacOS/Godot"
